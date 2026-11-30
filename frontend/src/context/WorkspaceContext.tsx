@@ -69,7 +69,7 @@ function loadLocal<T>(key: string, fallback: T): T {
 
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [history, setHistory] = useState<SearchHistoryItem[]>(() =>
     loadLocal<SearchHistoryItem[]>(HISTORY_STORAGE_KEY, [])
   );
