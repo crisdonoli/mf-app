@@ -170,11 +170,11 @@ export const ExplorerPage: React.FC = () => {
   const [relevance, setRelevance] = useState<ClassificationInspectorResponse | null>(null);
   const [inspectorSpeaker, setInspectorSpeaker] = useState("");
 
-  // Similarity matrix reactive controls (None / Topic / Slice)
+  // Similarity matrix reactive controls (None / Topic / Slice; macro-only)
   const [simMetric, setSimMetric] = useState<MetricTransform>("cosine");
   const [simNorm, setSimNorm] = useState<NormalizationMode>("none");
-  const [simGranularity, setSimGranularity] = useState<GranularityMode>("macro");
-  const [simMacroDrill, setSimMacroDrill] = useState<string>("growth");
+  const simGranularity: GranularityMode = "macro";
+  const simMacroDrill = "growth";
   const [simData, setSimData] = useState<SimilarityMatrixResponse | null>(null);
   const [loadingSim, setLoadingSim] = useState(false);
 

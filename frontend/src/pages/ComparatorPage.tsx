@@ -132,7 +132,6 @@ export const ComparatorPage: React.FC = () => {
 
   // Live reactive comparison controls
   const [nPartitions, setNPartitions] = useState<number>(1);
-  const [radarTickIdx, setRadarTickIdx] = useState<number>(0);
   const [dataSource, setDataSource] = useState<DataSourceMode>("similarity");
   const [metric, setMetric] = useState<MetricTransform>("cosine");
   const [normalization, setNormalization] = useState<NormalizationMode>("none");
@@ -143,9 +142,6 @@ export const ComparatorPage: React.FC = () => {
   // V5 Uncapped Hierarchical Grouping Tree state
   const [groupingTree, setGroupingTree] = useState<GroupingTreeConfig | null>(null);
   const [treeModalOpen, setTreeModalOpen] = useState(false);
-
-  // Radar Document Multi-Select (Default: only 1 document plotted, dynamic legend)
-  const [selectedRadarDocIds, setSelectedRadarDocIds] = useState<string[]>([]);
 
   // User-Defined Custom Time-Series Builder & Global Time-Series Controls (Default: empty)
   const [customTimeSeries, setCustomTimeSeries] = useState<CustomTimeSeriesDef[]>([]);
@@ -258,7 +254,6 @@ export const ComparatorPage: React.FC = () => {
         if (cfg) {
           if (Array.isArray(cfg.basket)) setBasket(cfg.basket);
           if (cfg.n_partitions) setNPartitions(cfg.n_partitions);
-          if (cfg.selected_slice) setRadarTickIdx(Math.max(0, cfg.selected_slice - 1));
           if (cfg.data_source) setDataSource(cfg.data_source);
           if (cfg.metric) setMetric(cfg.metric);
           if (cfg.normalization) setNormalization(cfg.normalization);
@@ -416,15 +411,6 @@ export const ComparatorPage: React.FC = () => {
           if (cancelled) return;
           setComparison(res);
           setZoomWindow([0, 100]);
-          setRadarTickIdx(0);
-          const avail = (res.series || []).filter(
-            (s) => s.available && Array.isArray(s.partitions) && s.partitions.length > 0
-          );
-          setSelectedRadarDocIds((prev) => {
-            const validPrev = prev.filter((id) => avail.some((s) => s.document_id === id));
-            if (validPrev.length > 0) return validPrev;
-            return avail.length > 0 ? [avail[0].document_id] : [];
-          });
         })
         .catch((err) => {
           if (!cancelled) {
@@ -539,204 +525,6 @@ export const ComparatorPage: React.FC = () => {
       window.clearTimeout(timer);
     };
   }, [basket, dataSource]);
-
-  // Unified chronologically flattened timeline returned by backend (M meetings/periods x S slices)
-  const resolvedTimeSeries = useMemo<{
-    ticks: TimeTickMeta[];
-    cohorts: OrderedTimeSeriesCohort[];
-  }>(() => {
-    if (!comparison || comparison.categories.length === 0) {
-      return { ticks: [], cohorts: [] };
-    }
-    return {
-      ticks: comparison.time_ticks || [],
-      cohorts: comparison.ordered_series || [],
-    };
-  }, [comparison]);
-
-  // Keep radarTickIdx within valid bounds
-  const safeRadarTickIdx = useMemo(() => {
-    const maxIdx = Math.max(0, resolvedTimeSeries.ticks.length - 1);
-    return Math.min(Math.max(radarTickIdx, 0), maxIdx);
-  }, [radarTickIdx, resolvedTimeSeries.ticks.length]);
-
-  const activeRadarTick = resolvedTimeSeries.ticks[safeRadarTickIdx] || null;
-
-  // Available Radar items (every valid document or tree leaf in comparison.series)
-  const availableRadarSeries = useMemo(() => {
-    if (!comparison) return [];
-    return (comparison.series || []).filter(
-      (s) => s.available && Array.isArray(s.partitions) && s.partitions.length > 0
-    );
-  }, [comparison]);
-
-  // 1. Interactive Multi-Select Radar Chart: plots ONLY the documents selected in selectedRadarDocIds (default: 1st document).
-  // Legend dynamically updates as documents are selected/deselected.
-  const radarSummary = useMemo<{
-    option: Record<string, unknown>;
-    originalCount: number;
-    plottedCount: number;
-  }>(() => {
-    if (!comparison || comparison.categories.length === 0 || availableRadarSeries.length === 0) {
-      return { option: {}, originalCount: 0, plottedCount: 0 };
-    }
-
-    const selectedSet = new Set(selectedRadarDocIds);
-    const chosenSeries = availableRadarSeries.filter((s) => selectedSet.has(s.document_id));
-
-    const nCats = comparison.categories.length;
-    const activeSliceNum = activeRadarTick?.slice_num || 1;
-    const activePeriodKey = activeRadarTick?.period_key || activeRadarTick?.meeting_date || "";
-    const activeMeetingDate = activeRadarTick?.meeting_date || "";
-    const activePeriodLabel = activeRadarTick?.period_label || "";
-    const sliceSuffix =
-      (activeRadarTick?.total_slices || effectiveNPartitions) > 1
-        ? ` · S${activeSliceNum}/${activeRadarTick?.total_slices || effectiveNPartitions}`
-        : "";
-
-    const rawTraces = chosenSeries.map((s) => {
-      const globalIdx = availableRadarSeries.findIndex((a) => a.document_id === s.document_id);
-      const color = DOCUMENT_COLORS[Math.max(0, globalIdx) % DOCUMENT_COLORS.length];
-      // Pick the partition matching the active chronological slice (fallback to closest partition)
-      const targetPart =
-        s.partitions.find((p) => p.partition_index === activeSliceNum) ||
-        s.partitions[Math.min(Math.max(0, activeSliceNum - 1), s.partitions.length - 1)] ||
-        s.partitions[0];
-
-      const avgVals = new Array<number>(nCats).fill(0);
-      for (let c = 0; c < nCats; c++) {
-        const v = targetPart?.values?.[c];
-        avgVals[c] = typeof v === "number" && Number.isFinite(v) ? v : 0;
-      }
-      const isTreeLeaf = s.doc_type === "tree_leaf";
-      const baseLabel = isTreeLeaf
-        ? s.meeting_date
-        : `${s.meeting_date} · ${s.doc_type_label || s.doc_type}`;
-      const label = `${baseLabel}${sliceSuffix}::COLOR::${color}`;
-      const yearMatch = String(s.meeting_date || "").match(/(19\d{2}|20\d{2})/);
-      const yearKey = yearMatch ? yearMatch[1] : s.meeting_date || "Other";
-      const isFocused =
-        Boolean(activeRadarTick) &&
-        (s.meeting_date === activeMeetingDate ||
-          s.meeting_date === activePeriodKey ||
-          s.meeting_date === activePeriodLabel ||
-          (isTreeLeaf && Boolean(activePeriodLabel) && s.meeting_date.includes(activePeriodLabel)));
-      const [cleanName, pickedColor] = label.split("::COLOR::");
-      return {
-        label: cleanName,
-        yearKey,
-        values: avgVals,
-        isFocused,
-        color: pickedColor || DOCUMENT_COLORS[0],
-      };
-    });
-
-    let globalMax = 0.01;
-    let globalMin = 0;
-    const scaleSeries = chosenSeries.length > 0 ? chosenSeries : availableRadarSeries;
-    for (const s of scaleSeries) {
-      for (const p of s.partitions) {
-        for (const v of p.values || []) {
-          if (typeof v === "number" && Number.isFinite(v)) {
-            if (v > globalMax) globalMax = v;
-            if (v < globalMin) globalMin = v;
-          }
-        }
-      }
-    }
-    const hasAnyFocused = rawTraces.some((tr) => tr.isFocused);
-    const plotted = rawTraces.map((tr) => ({
-      name: tr.label,
-      value: tr.values,
-      isFocused: tr.isFocused,
-      color: tr.color,
-    }));
-
-    const axisMax = Number((globalMax * 1.1).toFixed(3));
-    const axisMin = globalMin < 0 ? Number((globalMin * 1.1).toFixed(3)) : 0;
-    const catLabels = comparison.categories.map((c) => c.label);
-
-    const option = {
-      tooltip: {
-        trigger: "item",
-        formatter: (params: { name: string; value: number[]; color: string }) => {
-          const vals = Array.isArray(params.value) ? params.value : [];
-          const lines = catLabels.map(
-            (lbl, idx) =>
-              `<div style="display:flex;justify-content:space-between;gap:14px;">
-                <span>${lbl}</span>
-                <strong>${formatSigFigs(vals[idx], 3)}</strong>
-              </div>`
-          );
-          return `<div style="font-family:JetBrains Mono,monospace;font-size:11px;min-width:220px;">
-            <div style="font-weight:700;margin-bottom:4px;border-bottom:1px solid #E4E4E7;padding-bottom:3px;">
-              <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${params.color};margin-right:6px;"></span>
-              ${params.name}
-            </div>
-            ${lines.join("")}
-          </div>`;
-        },
-      },
-      legend: {
-        bottom: 0,
-        type: "scroll",
-        orient: "horizontal",
-        left: "center",
-        itemGap: 12,
-        data: plotted.map((s) => s.name),
-        textStyle: { fontFamily: "JetBrains Mono", fontSize: 11 },
-      },
-      radar: {
-        radius: "62%",
-        center: ["50%", "44%"],
-        splitNumber: 4,
-        axisName: { color: isDark ? "#E2E8F0" : "#0F172A", fontFamily: "JetBrains Mono", fontSize: 11 },
-        splitLine: { lineStyle: { color: isDark ? "#334155" : "#E2E8F0" } },
-        splitArea: { areaStyle: { color: isDark ? ["#0F172A", "#1E293B"] : ["#FFFFFF", "#F8FAFC"] } },
-        axisLine: { lineStyle: { color: isDark ? "#475569" : "#CBD5E1" } },
-        indicator: comparison.categories.map((c) => ({
-          name: c.label,
-          max: axisMax,
-          min: axisMin,
-        })),
-      },
-      series: [
-        {
-          type: "radar",
-          symbol: "circle",
-          data: plotted.map((s) => ({
-            name: s.name,
-            value: s.value,
-            symbolSize: s.isFocused ? 7 : 5,
-            z: s.isFocused ? 10 : 2,
-            itemStyle: { color: s.color },
-            lineStyle: {
-              color: s.color,
-              width: s.isFocused ? 3.2 : hasAnyFocused ? 1.8 : 2.4,
-              opacity: s.isFocused ? 1 : 0.9,
-            },
-            areaStyle: {
-              color: s.color,
-              opacity: s.isFocused ? 0.24 : 0.14,
-            },
-          })),
-        },
-      ],
-    };
-
-    return {
-      option,
-      originalCount: availableRadarSeries.length,
-      plottedCount: plotted.length,
-    };
-  }, [
-    comparison,
-    availableRadarSeries,
-    selectedRadarDocIds,
-    isDark,
-    activeRadarTick,
-    effectiveNPartitions,
-  ]);
 
   // Active dataset for Time-Series (driven by tsComparison so Global Score selector works independently)
   const activeTsComparison = tsComparison || comparison;
@@ -1428,20 +1216,11 @@ S${t.slice_num}`;
     if (editingSeriesId === id) setEditingSeriesId(null);
   };
 
-  const toggleRadarDocSelection = (docId: string) => {
-    setSelectedRadarDocIds((prev) => {
-      if (prev.includes(docId)) {
-        return prev.length > 1 ? prev.filter((id) => id !== docId) : prev;
-      }
-      return [...prev, docId];
-    });
-  };
-
   // Current snapshot config for Save / Fork Study
   const currentConfig: StudyConfig = {
     basket,
     n_partitions: nPartitions,
-    selected_slice: safeRadarTickIdx + 1,
+    selected_slice: 1,
     data_source: dataSource,
     metric,
     normalization,

@@ -348,11 +348,14 @@ export const PortfolioPage: React.FC = () => {
                           type="button"
                           onClick={() => {
                             triggerRestore({
+                              id: `fav-${item.id}`,
                               kind: "document",
+                              label: `${item.meeting_date} · ${item.doc_type}`,
                               payload: {
                                 meeting_date: item.meeting_date,
                                 doc_type: item.doc_type,
                               },
+                              created_at: item.added_at || new Date().toISOString(),
                             });
                             navigate("/explorer");
                           }}

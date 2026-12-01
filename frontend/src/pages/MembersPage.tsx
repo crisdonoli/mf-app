@@ -350,8 +350,11 @@ export const MembersPage: React.FC = () => {
 
   const openMeetingInExplorer = (meetingDate: string) => {
     triggerRestore({
+      id: `member-graph-${meetingDate}`,
       kind: "document",
+      label: `${meetingDate} · transcripts`,
       payload: { meeting_date: meetingDate, doc_type: "transcripts" },
+      created_at: new Date().toISOString(),
     });
     navigate("/explorer");
   };
