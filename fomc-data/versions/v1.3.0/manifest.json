@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "db_name": "mining-fomc-app-db",
+  "version": "1.3.0",
+  "tag": "v1.3.0",
+  "fingerprint": "e559dd7a61ab42e4",
+  "generated_at": "2026-11-24T14:49:41Z",
+  "horizon_years": [
+    1976,
+    2020
+  ],
+  "total_indexed_chunks": 2318062,
+  "total_files": 1761,
+  "total_bytes": 272497550,
+  "total_human_size": "259.87 MB",
+  "notes": "Canonical per-doc_type chunking (transcripts by turn, agenda by item, books/minutes/rest by sentence, presentations with [FIG]/[TABLE] tokens) + per-sentence topic & relevance scores.",
+  "sections": {
+    "text_metadata": {
+      "files": 428,
+      "bytes": 102275022,
+      "human_size": "97.54 MB"
+    },
+    "agenda_items": {
+      "files": 45,
+      "bytes": 197060,
+      "human_size": "192.44 KB"
+    },
+    "speeches.parquet": {
+      "files": 0,
+      "bytes": 0,
+      "human_size": "0.00 B"
+    },
+    "similarities": {
+      "files": 428,
+      "bytes": 119439689,
+      "human_size": "113.91 MB"
+    },
+    "labels": {
+      "files": 383,
+      "bytes": 40421196,
+      "human_size": "38.55 MB"
+    },
+    "relevance": {
+      "files": 429,
+      "bytes": 9638604,
+      "human_size": "9.19 MB"
+    },
+    "participants.parquet": {
+      "files": 1,
+      "bytes": 27740,
+      "human_size": "27.09 KB"
+    },
+    "participants": {
+      "files": 45,
+      "bytes": 491495,
+      "human_size": "479.98 KB"
+    },
+    "taxonomy.json": {
+      "files": 1,
+      "bytes": 2172,
+      "human_size": "2.12 KB"
+    }
+  }
+}

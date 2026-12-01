@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "db_name": "mining-fomc-app-db",
+  "version": "1.4.0",
+  "tag": "v1.4.0",
+  "fingerprint": "b644ce8cc1563e80",
+  "generated_at": "2026-12-01T13:36:25Z",
+  "horizon_years": [
+    1976,
+    2020
+  ],
+  "total_indexed_chunks": 2318062,
+  "total_files": 3522,
+  "total_bytes": 609707935,
+  "total_human_size": "581.46 MB",
+  "notes": "Add FOMC agenda item numbers (sec_n) to transcript interventions via transcript_items."
+}

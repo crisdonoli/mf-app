@@ -22,11 +22,13 @@ import {
   Lock,
   Maximize2,
   Minimize2,
+  Pencil,
   RotateCcw,
   Save,
   Sparkles,
   X,
 } from "lucide-react";
+import { AgendaItemFixModal } from "../components/AgendaItemFixModal";
 import { ClassificationInspector } from "../components/ClassificationInspector";
 import { EChartBox } from "../components/EChartBox";
 import { FeedbackModal } from "../components/FeedbackModal";
@@ -184,7 +186,8 @@ export const ExplorerPage: React.FC = () => {
   const [selectedChunksMap, setSelectedChunksMap] = useState<Record<string, DocumentChunk>>({});
   const [loadingSelectedChunks, setLoadingSelectedChunks] = useState(false);
 
-  // Modals
+  // Modals & Chunk pagination
+  const [loadingMoreChunks, setLoadingMoreChunks] = useState(false);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [feedbackModal, setFeedbackModal] = useState<{
     open: boolean;
@@ -192,6 +195,10 @@ export const ExplorerPage: React.FC = () => {
     originalTableId?: string;
     chunkText?: string;
   }>({ open: false, kind: "feedback_chunk" });
+  const [agendaFixModal, setAgendaFixModal] = useState<{
+    open: boolean;
+    chunk: DocumentChunk | null;
+  }>({ open: false, chunk: null });
 
   useEffect(() => {
     api.getDocTypes().then((r) => setDocTypes(r.doc_types)).catch(() => {});
@@ -483,6 +490,40 @@ export const ExplorerPage: React.FC = () => {
       }
     },
     [recordHistory]
+  );
+
+  const agendaItems = useMemo(() => bundle?.agenda_items ?? [], [bundle]);
+  const agendaItemsByLabel = useMemo(() => {
+    const map = new Map<string, { sec_n: number; label: string; text: string; agenda_date: string }>();
+    for (const item of agendaItems) {
+      map.set(item.label, item);
+    }
+    return map;
+  }, [agendaItems]);
+
+  const handleLoadMoreChunks = useCallback(
+    async (loadAll: boolean) => {
+      if (!bundle || !selectedMeeting || !activeDocType || loadingMoreChunks) return;
+      const remaining = bundle.total_chunks - bundle.chunks.length;
+      if (remaining <= 0) return;
+      const pageSize = loadAll ? remaining : Math.min(500, remaining);
+      setLoadingMoreChunks(true);
+      try {
+        const res = await api.getDocumentChunks(activeDocType, selectedMeeting, {
+          limit: pageSize,
+          offset: bundle.chunks.length,
+        });
+        setBundle((prev) => {
+          if (!prev) return prev;
+          const seen = new Set(prev.chunks.map((c) => c.chunk_id));
+          const merged = [...prev.chunks, ...res.chunks.filter((c) => !seen.has(c.chunk_id))];
+          return { ...prev, chunks: merged, total_chunks: res.total };
+        });
+      } finally {
+        setLoadingMoreChunks(false);
+      }
+    },
+    [bundle, selectedMeeting, activeDocType, loadingMoreChunks]
   );
 
   useEffect(() => {
@@ -1886,7 +1927,34 @@ export const ExplorerPage: React.FC = () => {
           {/* Tab Panel 1: Document Chunks */}
           {inspectorTab === "chunks" && (
             <div className="space-y-3">
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-mono text-muted">
+                  {bundle && (
+                    <span>
+                      Showing{" "}
+                      <strong className="text-ink">
+                        {bundle.chunks.length.toLocaleString()}
+                      </strong>{" "}
+                      of{" "}
+                      <strong className="text-ink">
+                        {bundle.total_chunks.toLocaleString()}
+                      </strong>{" "}
+                      chunks
+                    </span>
+                  )}
+                  {bundle && bundle.chunks.length < bundle.total_chunks && (
+                    <button
+                      type="button"
+                      disabled={loadingMoreChunks}
+                      onClick={() => handleLoadMoreChunks(true)}
+                      className="btn-secondary py-0.5 px-2 text-[11px]"
+                    >
+                      {loadingMoreChunks
+                        ? "Loading..."
+                        : `Load All (${(bundle.total_chunks - bundle.chunks.length).toLocaleString()} more)`}
+                    </button>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() =>
@@ -1907,42 +1975,146 @@ export const ExplorerPage: React.FC = () => {
                 {loadingBundle ? (
                   <p className="text-xs font-mono text-muted py-6">Loading chunks...</p>
                 ) : bundle && bundle.chunks.length > 0 ? (
-                  bundle.chunks.map((ch) => (
-                    <div key={ch.chunk_id} className="border border-border p-3.5 rounded-sm bg-canvas">
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                        <div className="flex items-center gap-2">
-                          <span className="mono-tag">#{ch.sequence_num}</span>
-                          {ch.speaker && (
-                            <span className="text-xs font-semibold text-ink">{ch.speaker}</span>
-                          )}
-                          {ch.section && (
-                            <span className="text-[11px] font-mono text-muted">{ch.section}</span>
-                          )}
+                  <>
+                    {bundle.chunks.map((ch) => {
+                      const linkedAgenda = ch.section
+                        ? agendaItemsByLabel.get(ch.section)
+                        : undefined;
+                      const canEditAgenda =
+                        activeDocType === "transcripts" && agendaItems.length > 0;
+                      return (
+                        <div
+                          key={ch.chunk_id}
+                          className="border border-border p-3.5 rounded-sm bg-canvas"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="mono-tag">#{ch.sequence_num}</span>
+                              {ch.speaker && (
+                                <span className="text-xs font-semibold text-ink">
+                                  {ch.speaker}
+                                </span>
+                              )}
+                              {ch.section &&
+                                (linkedAgenda ? (
+                                  <span className="relative group inline-flex items-center">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        canEditAgenda &&
+                                        setAgendaFixModal({ open: true, chunk: ch })
+                                      }
+                                      aria-label={`${linkedAgenda.label}: ${linkedAgenda.text}`}
+                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border border-border bg-surface text-[11px] font-mono text-ink ${
+                                        canEditAgenda
+                                          ? "hover:border-accent hover:text-accent cursor-pointer"
+                                          : "cursor-help"
+                                      }`}
+                                    >
+                                      {ch.section}
+                                      {canEditAgenda && <Pencil className="w-2.5 h-2.5 opacity-60" />}
+                                    </button>
+                                    <span className="pointer-events-none hidden group-hover:block absolute left-0 top-full mt-1.5 z-40 w-80 max-w-[70vw] p-2.5 rounded-sm border border-border bg-surface shadow-lg text-xs text-ink leading-snug">
+                                      <span className="block font-mono text-[10px] uppercase text-accent font-semibold mb-1">
+                                        Agenda {linkedAgenda.label}
+                                        {linkedAgenda.agenda_date !== selectedMeeting
+                                          ? ` (${linkedAgenda.agenda_date})`
+                                          : ""}
+                                      </span>
+                                      <span className="block text-zinc-700">
+                                        {linkedAgenda.text}
+                                      </span>
+                                      {canEditAgenda && (
+                                        <span className="block mt-1.5 text-[10px] font-mono text-muted">
+                                          Click to propose label correction
+                                        </span>
+                                      )}
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] font-mono text-muted">
+                                    {ch.section}
+                                  </span>
+                                ))}
+                              {canEditAgenda && !linkedAgenda && ch.section !== "preamble" && (
+                                <button
+                                  type="button"
+                                  title="Assign or correct agenda item label"
+                                  onClick={() => setAgendaFixModal({ open: true, chunk: ch })}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border border-dashed border-border text-[10px] font-mono text-muted hover:text-ink hover:border-accent"
+                                >
+                                  <Pencil className="w-2.5 h-2.5" />
+                                  Set Item
+                                </button>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[10px] font-mono text-zinc-400">
+                                {ch.chunk_id}
+                              </span>
+                              {canEditAgenda && (
+                                <button
+                                  type="button"
+                                  title="Correct agenda item label"
+                                  onClick={() => setAgendaFixModal({ open: true, chunk: ch })}
+                                  className="text-zinc-400 hover:text-accent"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                title="Report error on this chunk"
+                                onClick={() =>
+                                  setFeedbackModal({
+                                    open: true,
+                                    kind: "feedback_chunk",
+                                    originalTableId: ch.chunk_id,
+                                    chunkText: ch.text_content.slice(0, 400),
+                                  })
+                                }
+                                className="text-zinc-400 hover:text-ink"
+                              >
+                                <Flag className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                          <p className="text-sm text-zinc-700 leading-relaxed whitespace-pre-wrap">
+                            {ch.text_content}
+                          </p>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-mono text-zinc-400">{ch.chunk_id}</span>
-                          <button
-                            type="button"
-                            title="Report error on this chunk"
-                            onClick={() =>
-                              setFeedbackModal({
-                                open: true,
-                                kind: "feedback_chunk",
-                                originalTableId: ch.chunk_id,
-                                chunkText: ch.text_content.slice(0, 400),
-                              })
-                            }
-                            className="text-zinc-400 hover:text-ink"
-                          >
-                            <Flag className="w-3 h-3" />
-                          </button>
-                        </div>
+                      );
+                    })}
+                    {bundle.chunks.length < bundle.total_chunks && (
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-2 pb-1">
+                        <button
+                          type="button"
+                          disabled={loadingMoreChunks}
+                          onClick={() => handleLoadMoreChunks(false)}
+                          className="btn-secondary text-xs py-1.5 px-3"
+                        >
+                          {loadingMoreChunks
+                            ? "Loading..."
+                            : `Load Next ${Math.min(
+                                500,
+                                bundle.total_chunks - bundle.chunks.length
+                              ).toLocaleString()} Chunks`}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={loadingMoreChunks}
+                          onClick={() => handleLoadMoreChunks(true)}
+                          className="btn-primary text-xs py-1.5 px-3"
+                        >
+                          {loadingMoreChunks
+                            ? "Loading..."
+                            : `Load All Remaining (${(
+                                bundle.total_chunks - bundle.chunks.length
+                              ).toLocaleString()})`}
+                        </button>
                       </div>
-                      <p className="text-sm text-zinc-700 leading-relaxed whitespace-pre-wrap">
-                        {ch.text_content}
-                      </p>
-                    </div>
-                  ))
+                    )}
+                  </>
                 ) : (
                   <p className="text-xs font-mono text-muted py-6">
                     No text chunks available for this document slice.
@@ -2440,6 +2612,17 @@ export const ExplorerPage: React.FC = () => {
           meetingDate={selectedMeeting}
           originalTableId={feedbackModal.originalTableId}
           chunkText={feedbackModal.chunkText}
+        />
+      )}
+
+      {selectedMeeting && (
+        <AgendaItemFixModal
+          open={agendaFixModal.open}
+          onClose={() => setAgendaFixModal({ open: false, chunk: null })}
+          docType={activeDocType}
+          meetingDate={selectedMeeting}
+          chunk={agendaFixModal.chunk}
+          agendaItems={agendaItems}
         />
       )}
     </div>

@@ -1,29 +1,34 @@
 {
   "schema_version": 1,
   "db_name": "mining-fomc-app-db",
-  "version": "1.3.0",
-  "tag": "v1.3.0",
-  "fingerprint": "e559dd7a61ab42e4",
-  "generated_at": "2026-11-24T14:49:41Z",
+  "version": "1.4.0",
+  "tag": "v1.4.0",
+  "fingerprint": "b644ce8cc1563e80",
+  "generated_at": "2026-12-01T13:36:25Z",
   "horizon_years": [
     1976,
     2020
   ],
   "total_indexed_chunks": 2318062,
-  "total_files": 1761,
-  "total_bytes": 272497550,
-  "total_human_size": "259.87 MB",
-  "notes": "Canonical per-doc_type chunking (transcripts by turn, agenda by item, books/minutes/rest by sentence, presentations with [FIG]/[TABLE] tokens) + per-sentence topic & relevance scores.",
+  "total_files": 3522,
+  "total_bytes": 609707935,
+  "total_human_size": "581.46 MB",
+  "notes": "Add FOMC agenda item numbers (sec_n) to transcript interventions via transcript_items.",
   "sections": {
     "text_metadata": {
       "files": 428,
-      "bytes": 102275022,
+      "bytes": 102282539,
       "human_size": "97.54 MB"
     },
     "agenda_items": {
       "files": 45,
       "bytes": 197060,
       "human_size": "192.44 KB"
+    },
+    "transcript_items": {
+      "files": 44,
+      "bytes": 32617060,
+      "human_size": "31.11 MB"
     },
     "speeches.parquet": {
       "files": 0,

@@ -1,12 +1,15 @@
 /** Top navigation bar (with Theme-Adaptive SVG Logo, Team Link, Light/Dark Switcher, Notifications),
  * Collapsible Search History Drawer (with CSV Export & Portfolio Save), and Institutional Footer. */
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
+  ArrowRight,
   Bell,
   BookOpen,
+  Check,
   CheckCheck,
+  ChevronDown,
   Clock,
   Database,
   Download,
@@ -16,6 +19,7 @@ import {
   Globe,
   History,
   Home,
+  Info,
   Lock,
   LogIn,
   Menu,
@@ -96,7 +100,27 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const navigate = useNavigate();
 
   const [notifOpen, setNotifOpen] = useState(false);
+  const [dbMenuOpen, setDbMenuOpen] = useState(false);
+  const dbMenuRef = useRef<HTMLDivElement | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!dbMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (dbMenuRef.current && !dbMenuRef.current.contains(e.target as Node)) {
+        setDbMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDbMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [dbMenuOpen]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
@@ -391,35 +415,105 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
             <span className="w-px h-5 bg-border hidden md:block" aria-hidden="true" />
 
-            {/* Dynamic Database Version Selector at Rightmost End of Navbar */}
+            {/* Dynamic Database Version Selector + Release Notes Link */}
             {availableDbVersions.length > 0 && (
-              <div
-                className="h-8 inline-flex items-center gap-1 px-2 border border-border rounded-sm bg-canvas text-xs font-mono leading-none shrink-0"
-                title={
-                  activeDbVersion?.notes
-                    ? `DB ${activeDbVersion.tag} — ${activeDbVersion.notes}`
-                    : "Select active FOMC database version"
-                }
-              >
-                <Database className="w-3.5 h-3.5 text-accent shrink-0" />
-                <span className="hidden xl:inline text-[11px] text-muted uppercase">DB:</span>
-                <select
-                  aria-label="Select Database Version"
-                  disabled={switchingDbVersion}
-                  value={activeDbVersion?.version || availableDbVersions[0]?.version || ""}
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      switchDbVersion(e.target.value);
-                    }
-                  }}
-                  className="bg-transparent text-ink font-semibold text-xs focus:outline-none cursor-pointer pr-0.5 leading-none"
+              <div className="inline-flex items-center gap-1 shrink-0" ref={dbMenuRef}>
+                <div className="relative">
+                  <button
+                    type="button"
+                    disabled={switchingDbVersion}
+                    onClick={() => setDbMenuOpen((v) => !v)}
+                    aria-label="Select Database Version"
+                    aria-expanded={dbMenuOpen}
+                    className={`h-8 inline-flex items-center gap-1.5 px-2.5 border rounded-sm bg-canvas text-xs font-mono leading-none transition-colors cursor-pointer ${
+                      dbMenuOpen
+                        ? "border-accent text-ink"
+                        : "border-border text-ink hover:border-accent"
+                    }`}
+                  >
+                    <Database className="w-3.5 h-3.5 text-accent shrink-0" />
+                    <span className="hidden xl:inline text-[11px] text-muted uppercase">DB:</span>
+                    <span className="font-semibold">
+                      {switchingDbVersion
+                        ? "..."
+                        : activeDbVersion?.tag || availableDbVersions[0]?.tag}
+                    </span>
+                    <ChevronDown
+                      className={`w-3 h-3 text-muted transition-transform ${
+                        dbMenuOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+
+                  {dbMenuOpen && (
+                    <div className="absolute right-0 top-full mt-1.5 w-72 panel bg-surface shadow-lg z-50 overflow-hidden">
+                      <div className="px-3 py-2 border-b border-border bg-canvas flex items-center justify-between">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-muted">
+                          Database Version
+                        </span>
+                        <span className="text-[10px] font-mono text-muted">
+                          {availableDbVersions.length} available
+                        </span>
+                      </div>
+                      <div className="p-1.5 space-y-1 max-h-64 overflow-y-auto">
+                        {availableDbVersions.map((v) => {
+                          const isActive = activeDbVersion?.version === v.version;
+                          return (
+                            <button
+                              key={v.version}
+                              type="button"
+                              disabled={switchingDbVersion}
+                              onClick={() => {
+                                setDbMenuOpen(false);
+                                if (!isActive) {
+                                  switchDbVersion(v.version);
+                                }
+                              }}
+                              className={`w-full text-left px-2.5 py-2 rounded-sm border transition-colors ${
+                                isActive
+                                  ? "border-accent/50 bg-accent/10"
+                                  : "border-transparent hover:bg-canvas hover:border-border"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-mono font-semibold text-ink">
+                                  {v.tag}
+                                </span>
+                                {isActive && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase text-accent font-semibold">
+                                    <Check className="w-3 h-3" />
+                                    Active
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-muted mt-0.5 line-clamp-2 leading-snug">
+                                {v.notes || `${v.total_human_size || ""} · ${v.generated_at?.slice(0, 10) || ""}`}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="border-t border-border bg-canvas p-1.5">
+                        <Link
+                          to="/db-versions"
+                          onClick={() => setDbMenuOpen(false)}
+                          className="w-full inline-flex items-center justify-between px-2.5 py-1.5 rounded-sm text-[11px] font-mono text-accent hover:bg-surface transition-colors"
+                        >
+                          <span>Version Features &amp; Changelog</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <Link
+                  to="/db-versions"
+                  aria-label="Database Version Features & Changelog"
+                  className="h-8 w-8 inline-flex items-center justify-center text-muted hover:text-ink border border-border rounded-sm hover:border-accent transition-colors shrink-0"
                 >
-                  {availableDbVersions.map((v) => (
-                    <option key={v.version} value={v.version} className="bg-surface text-ink">
-                      {v.tag}
-                    </option>
-                  ))}
-                </select>
+                  <Info className="w-3.5 h-3.5" />
+                </Link>
               </div>
             )}
 

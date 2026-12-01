@@ -282,6 +282,13 @@ export interface MeetingSibling {
   source_file: string;
 }
 
+export interface AgendaItemSummary {
+  sec_n: number;
+  label: string;
+  text: string;
+  agenda_date: string;
+}
+
 export interface MeetingBundleResponse {
   meeting_date: string;
   siblings: MeetingSibling[];
@@ -289,6 +296,7 @@ export interface MeetingBundleResponse {
   chunks: DocumentChunk[];
   total_chunks: number;
   speakers: string[];
+  agenda_items?: AgendaItemSummary[];
 }
 
 export interface ClassificationSummaryItem {
@@ -461,7 +469,8 @@ export type FixRequestKind =
   | "feedback_chunk"
   | "feedback_similarity"
   | "fix_zero_shot"
-  | "fix_relevance";
+  | "fix_relevance"
+  | "fix_agenda_item";
 
 export interface FixRequestItem {
   id: number;

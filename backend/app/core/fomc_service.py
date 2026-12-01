@@ -315,11 +315,64 @@ def get_document_chunks(
     }
 
 
+def _load_meeting_agenda_items(
+    eng: FOMCQueryEngine,
+    meeting_date: str,
+) -> list[dict[str, Any]]:
+    """Return agenda items for ``meeting_date`` (searching ±1..2 days for 2-day meetings)."""
+    from datetime import date as _date, timedelta as _timedelta
+
+    candidates = [meeting_date]
+    try:
+        base = _date.fromisoformat(meeting_date)
+        for delta in (-1, 1, -2, 2):
+            candidates.append((base + _timedelta(days=delta)).isoformat())
+    except ValueError:
+        pass
+
+    for cand_date in candidates:
+        rows, _ = eng.get_document_chunks("agenda_items", cand_date, limit=500, offset=0)
+        if not rows:
+            continue
+        grouped: dict[int, list[str]] = {}
+        order: list[int] = []
+        for r in rows:
+            sec_raw = str(r.get("section") or "").strip()
+            sec_n: int | None = None
+            if sec_raw.lower().startswith("item "):
+                head = sec_raw.split(" ", 1)[1].split(".", 1)[0]
+                if head.isdigit():
+                    sec_n = int(head)
+            if sec_n is None:
+                seq = int(r.get("sequence_num") or 0)
+                sec_n = seq // 100 if seq >= 100 else seq
+            if sec_n <= 0:
+                continue
+            txt = str(r.get("text_content") or "").strip()
+            if not txt:
+                continue
+            if sec_n not in grouped:
+                grouped[sec_n] = []
+                order.append(sec_n)
+            grouped[sec_n].append(txt)
+        if order:
+            return [
+                {
+                    "sec_n": sec_n,
+                    "label": f"Item {sec_n}",
+                    "text": " — ".join(grouped[sec_n]),
+                    "agenda_date": cand_date,
+                }
+                for sec_n in order
+            ]
+    return []
+
+
 def get_meeting_bundle(
     meeting_date: str,
     *,
     primary_doc_type: str | None = None,
-    preview_limit: int = 50,
+    preview_limit: int = 500,
     settings: Settings | None = None,
 ) -> dict[str, Any]:
     eng = _engine(settings)
@@ -347,6 +400,8 @@ def get_meeting_bundle(
         )
         speakers = sorted({c["speaker"] for c in chunks if c.get("speaker")})
 
+    agenda_items = _load_meeting_agenda_items(eng, meeting_date)
+
     return {
         "meeting_date": meeting_date,
         "siblings": siblings,
@@ -354,6 +409,7 @@ def get_meeting_bundle(
         "chunks": chunks,
         "total_chunks": total_chunks,
         "speakers": speakers,
+        "agenda_items": agenda_items,
     }
 
 

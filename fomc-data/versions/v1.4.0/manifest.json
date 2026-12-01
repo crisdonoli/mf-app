@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "db_name": "mining-fomc-app-db",
+  "version": "1.4.0",
+  "tag": "v1.4.0",
+  "fingerprint": "b644ce8cc1563e80",
+  "generated_at": "2026-12-01T13:36:25Z",
+  "horizon_years": [
+    1976,
+    2020
+  ],
+  "total_indexed_chunks": 2318062,
+  "total_files": 3522,
+  "total_bytes": 609707935,
+  "total_human_size": "581.46 MB",
+  "notes": "Add FOMC agenda item numbers (sec_n) to transcript interventions via transcript_items.",
+  "sections": {
+    "text_metadata": {
+      "files": 428,
+      "bytes": 102282539,
+      "human_size": "97.54 MB"
+    },
+    "agenda_items": {
+      "files": 45,
+      "bytes": 197060,
+      "human_size": "192.44 KB"
+    },
+    "transcript_items": {
+      "files": 44,
+      "bytes": 32617060,
+      "human_size": "31.11 MB"
+    },
+    "speeches.parquet": {
+      "files": 0,
+      "bytes": 0,
+      "human_size": "0.00 B"
+    },
+    "similarities": {
+      "files": 428,
+      "bytes": 119439689,
+      "human_size": "113.91 MB"
+    },
+    "labels": {
+      "files": 383,
+      "bytes": 40421196,
+      "human_size": "38.55 MB"
+    },
+    "relevance": {
+      "files": 429,
+      "bytes": 9638604,
+      "human_size": "9.19 MB"
+    },
+    "participants.parquet": {
+      "files": 1,
+      "bytes": 27740,
+      "human_size": "27.09 KB"
+    },
+    "participants": {
+      "files": 45,
+      "bytes": 491495,
+      "human_size": "479.98 KB"
+    },
+    "taxonomy.json": {
+      "files": 1,
+      "bytes": 2172,
+      "human_size": "2.12 KB"
+    }
+  }
+}

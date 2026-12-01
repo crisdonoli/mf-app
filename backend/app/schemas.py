@@ -96,7 +96,13 @@ class FilterUpdateRequest(BaseModel):
 
 # ------------------------------------------------------------------ Feedback & Fix Requests
 class FixRequestCreate(BaseModel):
-    kind: Literal["feedback_chunk", "feedback_similarity", "fix_zero_shot", "fix_relevance"]
+    kind: Literal[
+        "feedback_chunk",
+        "feedback_similarity",
+        "fix_zero_shot",
+        "fix_relevance",
+        "fix_agenda_item",
+    ]
     doc_type: str = Field(default="", max_length=80)
     meeting_date: str = Field(default="", max_length=20)
     original_table_id: str = Field(default="", max_length=200)

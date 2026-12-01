@@ -174,7 +174,7 @@ def explorer_search(
 def meeting_bundle(
     meeting_date: str,
     primary_doc_type: Optional[str] = Query(default=None),
-    preview_limit: int = Query(default=80, ge=1, le=500),
+    preview_limit: int = Query(default=500, ge=1, le=50000),
     _user: dict = Depends(get_current_user),
 ):
     return get_meeting_bundle(
