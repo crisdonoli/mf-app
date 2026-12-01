@@ -60,6 +60,22 @@ def preview_grouping_tree(
     )
 
 
+def _sanitize_source_params(
+    data_source: str,
+    metric: str,
+    granularity: str,
+    macro_category: str | None,
+) -> tuple[str, str, str | None]:
+    """Enforce strict domain rules:
+    - Metric transforms (cosine/softmax/log) apply ONLY to 'similarity'; zero_shot & relevance stay raw (identity).
+    - Sub-class granularity is allowed ONLY for 'zero_shot'.
+    """
+    eff_metric = metric if data_source == "similarity" else "cosine"
+    eff_gran = granularity if data_source == "zero_shot" else "macro"
+    eff_macro = macro_category if eff_gran == "subclass" else None
+    return eff_metric, eff_gran, eff_macro
+
+
 @router.post("/inspect-slice")
 def inspect_comparator_slice(
     body: SliceInspectRequest,
@@ -68,6 +84,9 @@ def inspect_comparator_slice(
 ):
     """Inspect documents and chunks belonging to any clicked tree node or time-series point."""
     docs = [{"doc_type": d.doc_type, "meeting_date": d.meeting_date} for d in body.documents]
+    eff_metric, eff_gran, eff_macro = _sanitize_source_params(
+        body.data_source, body.metric, body.granularity, body.macro_category
+    )
     return inspect_slice_or_node(
         docs,
         path_filters=body.path_filters,
@@ -77,10 +96,10 @@ def inspect_comparator_slice(
         query_text=body.query_text,
         filter_speaker=body.filter_speaker,
         data_source=body.data_source,
-        metric=body.metric,
+        metric=eff_metric,
         normalization=body.normalization,
-        granularity=body.granularity,
-        macro_category=body.macro_category,
+        granularity=eff_gran,
+        macro_category=eff_macro,
         limit=body.limit,
         offset=body.offset,
     )
@@ -97,6 +116,9 @@ def compare_fomc_documents(
         {"doc_type": d.doc_type, "meeting_date": d.meeting_date}
         for d in body.documents
     ]
+    eff_metric, eff_gran, eff_macro = _sanitize_source_params(
+        body.data_source, body.metric, body.granularity, body.macro_category
+    )
     has_tree_config = body.grouping_tree is not None and (
         body.combine_by == "tree"
         or len(body.grouping_tree.split_levels) > 0
@@ -116,10 +138,10 @@ def compare_fomc_documents(
                 node_splits=node_splits,
                 n_partitions=body.n_partitions,
                 data_source=body.data_source,
-                metric=body.metric,
+                metric=eff_metric,
                 normalization=body.normalization,
-                granularity=body.granularity,
-                macro_category=body.macro_category,
+                granularity=eff_gran,
+                macro_category=eff_macro,
                 agg_method=body.agg_method,
             )
         except ValueError as exc:
@@ -130,20 +152,20 @@ def compare_fomc_documents(
             docs,
             n_partitions=body.n_partitions,
             data_source=body.data_source,
-            metric=body.metric,
+            metric=eff_metric,
             normalization=body.normalization,
-            granularity=body.granularity,
-            macro_category=body.macro_category,
+            granularity=eff_gran,
+            macro_category=eff_macro,
         )
 
     return compare_documents(
         docs,
         n_partitions=body.n_partitions,
         data_source=body.data_source,
-        metric=body.metric,
+        metric=eff_metric,
         normalization=body.normalization,
-        granularity=body.granularity,
-        macro_category=body.macro_category,
+        granularity=eff_gran,
+        macro_category=eff_macro,
         combine_by=body.combine_by,
         sub_group_by=body.sub_group_by,
         agg_method=body.agg_method,

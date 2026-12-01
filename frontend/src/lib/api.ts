@@ -22,6 +22,8 @@ import type {
   GranularityMode,
   GroupingTreeConfig,
   MeetingBundleResponse,
+  MembersDirectoryResponse,
+  MembersGraphResponse,
   MetricTransform,
   NormalizationMode,
   NotificationItem,
@@ -210,6 +212,15 @@ export const api = {
     request<{ query: string; items: SpeakerSuggestion[] }>(
       `/api/speakers/autocomplete${qs({ q, limit })}`
     ),
+  getMembers: () => request<MembersDirectoryResponse>("/api/members"),
+  getMembersGraph: (params?: {
+    year_from?: number;
+    year_to?: number;
+    role_category?: string;
+    only_speakers?: boolean;
+    participant_query?: string;
+    max_edges?: number;
+  }) => request<MembersGraphResponse>(`/api/members/graph${qs(params || {})}`),
 
   searchDocuments: (params: {
     date_from?: string;

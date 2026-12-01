@@ -185,6 +185,7 @@ export const ExplorerPage: React.FC = () => {
   const [rangeEndInput, setRangeEndInput] = useState<string>("");
   const [selectedChunksMap, setSelectedChunksMap] = useState<Record<string, DocumentChunk>>({});
   const [loadingSelectedChunks, setLoadingSelectedChunks] = useState(false);
+  const simChartRef = useRef<import("echarts").ECharts | null>(null);
 
   // Modals & Chunk pagination
   const [loadingMoreChunks, setLoadingMoreChunks] = useState(false);
@@ -433,6 +434,15 @@ export const ExplorerPage: React.FC = () => {
           },
           false
         );
+        if (typeof cfg.selected_meeting === "string" && cfg.selected_meeting) {
+          openDocument(
+            cfg.selected_meeting,
+            typeof cfg.selected_doc_type === "string" && cfg.selected_doc_type
+              ? cfg.selected_doc_type
+              : "transcripts",
+            false
+          );
+        }
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -882,19 +892,22 @@ export const ExplorerPage: React.FC = () => {
             ? Number(scoreFilter.filterRelMinProb)
             : null,
         sql_filter: sqlFilter.trim() || undefined,
+        selected_meeting: selectedMeeting || undefined,
+        selected_doc_type: selectedMeeting ? activeDocType || undefined : undefined,
       };
+      const cleanTitle = savedSearchTitle.trim().slice(0, 200);
       await api.createStudy({
-        title: savedSearchTitle.trim(),
-        description: savedSearchDesc.trim(),
+        title: cleanTitle,
+        description: savedSearchDesc.trim().slice(0, 2000),
         config: paramsOnly,
         is_public: savedSearchPublic,
         study_type: "explorer_search",
       });
-      setSaveSearchMsg("Explorer search saved to Portfolio.");
+      setSaveSearchMsg("Saved to Portfolio successfully.");
       setTimeout(() => {
         setSaveSearchMsg(null);
         setSaveSearchOpen(false);
-      }, 900);
+      }, 1100);
     } catch (err) {
       setSaveSearchMsg(err instanceof Error ? err.message : "Failed to save search");
     } finally {
@@ -923,7 +936,9 @@ export const ExplorerPage: React.FC = () => {
     }
   };
 
-  // Heatmap: Y-Axis = Topics, X-Axis = Chunk Sequence (Slices), interactive multi-select & Shift+Click range highlight
+  // Heatmap: Y-Axis = Topics, X-Axis = Chunk Sequence (Slices).
+  // IMPORTANT: Does NOT depend on selectedSimSlices so clicking a cell NEVER resets
+  // the heatmap or the user's adjusted visualMap colorbar range.
   const heatmapOption = useMemo(() => {
     if (!simData || !simData.available || simData.matrix.length === 0) return {};
     const yTopicLabels = simData.categories.map((c) => c.label);
@@ -936,17 +951,19 @@ export const ExplorerPage: React.FC = () => {
       });
     });
 
-    const selectedAreas = selectedSimSlices.map((sIdx) => [
-      {
-        xAxis: sIdx,
-        itemStyle: {
-          color: "rgba(245, 158, 11, 0.22)",
-          borderColor: "#F59E0B",
-          borderWidth: 1.5,
-        },
-      },
-      { xAxis: sIdx },
-    ]);
+    const vMin = Number(simData.min_value);
+    const vMax =
+      simData.max_value === simData.min_value ? vMin + 0.01 : Number(simData.max_value);
+    const span = Math.abs(vMax - vMin);
+    const precision = span < 0.01 ? 5 : span < 0.1 ? 4 : 3;
+    const formatColorbarVal = (v: number) => {
+      if (!Number.isFinite(v)) return "0";
+      if (v === 0) return "0";
+      const absV = Math.abs(v);
+      if (absV < 0.001) return v.toFixed(5);
+      if (absV < 0.01) return v.toFixed(4);
+      return v.toFixed(precision);
+    };
 
     return {
       tooltip: {
@@ -957,12 +974,12 @@ export const ExplorerPage: React.FC = () => {
           return `<div style="font-family:JetBrains Mono,monospace;font-size:11px;">
             <strong>${yTopicLabels[topicIdx]}</strong><br/>
             #${sliceIdx + 1} · ${chunkId}<br/>
-            Score: <strong>${formatSigFigs(val, 3)}</strong><br/>
+            Score: <strong>${formatColorbarVal(val)}</strong><br/>
             <span style="font-size:10px;color:#94A3B8;">Click to toggle · Shift+Click for range</span>
           </div>`;
         },
       },
-      grid: { top: 20, left: 165, right: 24, bottom: 72 },
+      grid: { top: 20, left: 165, right: 24, bottom: 86 },
       xAxis: {
         type: "category",
         data: xSliceLabels,
@@ -979,12 +996,17 @@ export const ExplorerPage: React.FC = () => {
         axisLabel: { fontSize: 10, fontFamily: "JetBrains Mono" },
       },
       visualMap: {
-        min: simData.min_value,
-        max: simData.max_value === simData.min_value ? simData.min_value + 0.01 : simData.max_value,
+        min: vMin,
+        max: vMax,
+        precision,
         calculable: true,
         orient: "horizontal",
         left: "center",
-        bottom: 4,
+        bottom: 6,
+        itemWidth: 16,
+        itemHeight: 420,
+        textStyle: { fontSize: 11, fontFamily: "JetBrains Mono" },
+        formatter: (val: number) => formatColorbarVal(Number(val)),
         inRange: {
           color: isDark
             ? ["#0F172A", "#1E3A8A", "#2563EB", "#60A5FA", "#DBEAFE"]
@@ -993,21 +1015,46 @@ export const ExplorerPage: React.FC = () => {
       },
       series: [
         {
+          id: "sim-heatmap",
           type: "heatmap",
           data: dataPoints,
           emphasis: { itemStyle: { borderColor: "#09090B", borderWidth: 1 } },
-          ...(selectedAreas.length > 0
-            ? {
-                markArea: {
-                  silent: true,
-                  data: selectedAreas,
-                },
-              }
-            : {}),
         },
       ],
     };
-  }, [simData, isDark, selectedSimSlices]);
+  }, [simData, isDark]);
+
+  // Incrementally update ONLY the highlighted slice markArea on the existing ECharts instance
+  // without touching visualMap, preserving the user's colorbar filter/range intact.
+  useEffect(() => {
+    const chart = simChartRef.current;
+    if (!chart || !simData || !simData.available) return;
+    const selectedAreas = selectedSimSlices.map((sIdx) => [
+      {
+        xAxis: sIdx,
+        itemStyle: {
+          color: "rgba(245, 158, 11, 0.22)",
+          borderColor: "#F59E0B",
+          borderWidth: 1.5,
+        },
+      },
+      { xAxis: sIdx },
+    ]);
+    chart.setOption(
+      {
+        series: [
+          {
+            id: "sim-heatmap",
+            markArea: {
+              silent: true,
+              data: selectedAreas,
+            },
+          },
+        ],
+      },
+      { notMerge: false }
+    );
+  }, [selectedSimSlices, simData]);
 
   const handleHeatmapClick = useCallback(
     (params: Record<string, unknown>) => {
@@ -1462,8 +1509,16 @@ export const ExplorerPage: React.FC = () => {
             type="button"
             onClick={() => {
               const dtPart =
-                docTypeFilters.length > 0 ? docTypeFilters.join(", ") : "All Types";
-              setSavedSearchTitle(`Explorer Search (${dtPart} · ${dateFrom || "1976"}..${dateTo || "2020"})`);
+                docTypeFilters.length > 0
+                  ? docTypeFilters.slice(0, 3).join(", ") +
+                    (docTypeFilters.length > 3 ? ` +${docTypeFilters.length - 3}` : "")
+                  : "All Types";
+              setSavedSearchTitle(
+                `Explorer Search (${dtPart} · ${dateFrom || "1976"}..${dateTo || "2020"})`.slice(
+                  0,
+                  200
+                )
+              );
               setSavedSearchDesc("");
               setSavedSearchPublic(false);
               setSaveSearchMsg(null);
@@ -1830,6 +1885,21 @@ export const ExplorerPage: React.FC = () => {
                 {isInBasket(activeDocType, selectedMeeting)
                   ? "Added to Comparator"
                   : "Add to Comparator"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const lbl = activeSibling?.doc_type_label || activeDocType;
+                  setSavedSearchTitle(`${selectedMeeting} · ${lbl}`.slice(0, 200));
+                  setSavedSearchDesc("");
+                  setSavedSearchPublic(false);
+                  setSaveSearchMsg(null);
+                  setSaveSearchOpen(true);
+                }}
+                className="btn-secondary text-xs"
+              >
+                <Save className="w-3.5 h-3.5 text-accent" />
+                Save to Portfolio
               </button>
               <button
                 type="button"
@@ -2204,36 +2274,10 @@ export const ExplorerPage: React.FC = () => {
                   <label className="block text-[10px] font-mono uppercase text-muted mb-1">
                     Taxonomy Level
                   </label>
-                  <select
-                    value={simGranularity}
-                    onChange={(e) => setSimGranularity(e.target.value as GranularityMode)}
-                    className="input-field py-1 text-xs font-mono"
-                  >
-                    <option value="macro">13 Macro-Categories</option>
-                    <option value="subclass">Sub-Class Drill-Down</option>
-                  </select>
-                </div>
-
-                {simGranularity === "subclass" && (
-                  <div>
-                    <label className="block text-[10px] font-mono uppercase text-muted mb-1">
-                      Parent Category
-                    </label>
-                    <select
-                      value={simMacroDrill}
-                      onChange={(e) => setSimMacroDrill(e.target.value)}
-                      className="input-field py-1 text-xs font-mono"
-                    >
-                      {macroCategories
-                        .filter((c) => c.has_subclasses)
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                    </select>
+                  <div className="input-field py-1 text-xs font-mono text-muted bg-canvas cursor-not-allowed">
+                    13 Macro-Categories
                   </div>
-                )}
+                </div>
 
                 <button
                   type="button"
@@ -2311,8 +2355,11 @@ export const ExplorerPage: React.FC = () => {
 
                   <EChartBox
                     option={heatmapOption}
-                    className="w-full h-[460px]"
+                    className="w-full h-[480px]"
                     onChartClick={handleHeatmapClick}
+                    onReady={(inst) => {
+                      simChartRef.current = inst;
+                    }}
                   />
 
                   {/* Bottom Panel: Selected Chunks Full Text + Synchronized Category Score Histograms (Req 3.2) */}
@@ -2450,6 +2497,7 @@ export const ExplorerPage: React.FC = () => {
                 <input
                   type="text"
                   required
+                  maxLength={200}
                   value={savedSearchTitle}
                   onChange={(e) => setSavedSearchTitle(e.target.value)}
                   className="input-field text-xs"

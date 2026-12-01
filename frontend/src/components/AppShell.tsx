@@ -286,6 +286,10 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                       </span>
                     )}
                   </NavLink>
+                  <NavLink to="/members" className={navLinkClass} title="Members">
+                    <Users className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden xl:inline">Members</span>
+                  </NavLink>
                   <NavLink to="/portfolio" className={navLinkClass} title="Portfolio">
                     <FolderKanban className="w-3.5 h-3.5 shrink-0" />
                     <span className="hidden xl:inline">Portfolio</span>
@@ -571,6 +575,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                       {basket.length}
                     </span>
                   )}
+                </NavLink>
+                <NavLink
+                  to="/members"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={mobileNavLinkClass}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Members</span>
                 </NavLink>
                 <NavLink
                   to="/portfolio"

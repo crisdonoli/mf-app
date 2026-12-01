@@ -24,7 +24,7 @@ from ..core import (
     search_documents,
     search_speakers,
 )
-from ..core.fomc_service import get_classification_inspector
+from ..core.fomc_service import get_classification_inspector, get_members_graph, list_participants
 from .deps_gate import corpus_query_slot
 
 router = APIRouter(prefix="/api", tags=["Explorer & Corpus"])
@@ -103,6 +103,33 @@ def speakers_autocomplete(
 ):
     """Fast type-ahead speaker suggestions backed by participants.parquet & participants_report.json."""
     return search_speakers(query=q, limit=limit)
+
+
+@router.get("/members")
+def members_directory(_user: dict = Depends(get_current_user)):
+    """Return the full FOMC participants directory (roles, gender, affiliation, turns)."""
+    return list_participants()
+
+
+@router.get("/members/graph")
+def members_graph(
+    year_from: int = Query(default=2015, ge=1976, le=2020),
+    year_to: int = Query(default=2020, ge=1976, le=2020),
+    role_category: Optional[str] = Query(default=None),
+    only_speakers: bool = Query(default=False),
+    participant_query: Optional[str] = Query(default=None, max_length=120),
+    max_edges: int = Query(default=1500, ge=50, le=5000),
+    _user: dict = Depends(get_current_user),
+):
+    """Return a bipartite Participant <-> Meeting (Transcript) network graph."""
+    return get_members_graph(
+        year_from=year_from,
+        year_to=year_to,
+        role_category=role_category,
+        only_speakers=only_speakers,
+        participant_query=participant_query,
+        max_edges=max_edges,
+    )
 
 
 @router.get("/explorer/search")
@@ -245,12 +272,13 @@ def document_similarity(
     _user: dict = Depends(get_current_user),
     _gate: None = Depends(corpus_query_slot),
 ):
+    # Similarity matrices only support macro-category granularity (no subclass similarity matrix).
     return get_similarity_matrix(
         doc_type,
         meeting_date,
         metric=metric,
         normalization=normalization,
-        granularity=granularity,
-        macro_category=macro_category,
+        granularity="macro",
+        macro_category=None,
         max_chunks=max_chunks,
     )

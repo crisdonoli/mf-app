@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  Bookmark,
   ExternalLink,
   Filter,
   FolderKanban,
@@ -13,6 +14,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { api } from "../lib/api";
 import type { CustomFilter, SearchHistoryItem, StudyItem, StudyType } from "../types/api";
@@ -32,17 +34,22 @@ function studyTypeLabel(kind: StudyType): string {
 
 export const PortfolioPage: React.FC = () => {
   const navigate = useNavigate();
-  const { replaceHistory, setSidebarOpen } = useWorkspace();
+  const { favoriteLists, refreshFavorites } = useAuth();
+  const { replaceHistory, setSidebarOpen, triggerRestore } = useWorkspace();
   const [studies, setStudies] = useState<StudyItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | StudyType>("all");
   const [customFilters, setCustomFilters] = useState<CustomFilter[]>([]);
 
   const loadStudies = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await api.listPortfolio();
       setStudies(res.items);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Failed to load portfolio");
     } finally {
       setLoading(false);
     }
@@ -55,7 +62,8 @@ export const PortfolioPage: React.FC = () => {
 
   useEffect(() => {
     loadStudies();
-  }, [loadStudies]);
+    refreshFavorites().catch(() => {});
+  }, [loadStudies, refreshFavorites]);
 
   useEffect(() => {
     loadCustomFilters().catch(() => {});
@@ -183,6 +191,8 @@ export const PortfolioPage: React.FC = () => {
 
       {loading ? (
         <div className="py-12 text-center text-xs font-mono text-muted">Loading portfolio...</div>
+      ) : loadError ? (
+        <div className="panel p-6 text-center text-xs font-mono text-red-600">{loadError}</div>
       ) : visibleStudies.length === 0 ? (
         <div className="panel p-10 text-center space-y-2">
           <p className="text-sm font-medium text-ink">No saved portfolio items in this view</p>
@@ -296,6 +306,67 @@ export const PortfolioPage: React.FC = () => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Saved Meeting Lists / Bookmarks from Explorer */}
+      {favoriteLists.some((fl) => fl.items.length > 0) && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+            <span className="text-xs font-mono uppercase tracking-wider text-accent-dark font-semibold flex items-center gap-1.5">
+              <Bookmark className="w-3.5 h-3.5" />
+              Bookmarked Meetings &amp; Lists (
+              {favoriteLists.reduce((acc, fl) => acc + fl.items.length, 0)})
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {favoriteLists
+              .filter((fl) => fl.items.length > 0)
+              .map((fl) => (
+                <div key={fl.id} className="panel p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold text-ink">{fl.name}</h2>
+                    <span className="mono-tag text-[10px]">
+                      {fl.items.length} {fl.items.length === 1 ? "doc" : "docs"}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    {fl.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 p-2 rounded-sm border border-border bg-canvas text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-mono font-semibold text-ink truncate">
+                            {item.meeting_date} · {item.doc_type_label || item.doc_type}
+                          </div>
+                          {item.note && (
+                            <div className="text-[11px] text-muted truncate">{item.note}</div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerRestore({
+                              kind: "document",
+                              payload: {
+                                meeting_date: item.meeting_date,
+                                doc_type: item.doc_type,
+                              },
+                            });
+                            navigate("/explorer");
+                          }}
+                          className="btn-secondary py-1 px-2 text-[11px] shrink-0"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          Open
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+          </div>
         </div>
       )}
 

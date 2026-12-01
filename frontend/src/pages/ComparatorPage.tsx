@@ -193,9 +193,24 @@ export const ComparatorPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.getDocTypes().then((r) => setDocTypes(r.doc_types)).catch(() => {});
+    api
+      .getDocTypes()
+      .then((r) => setDocTypes(r.doc_types.filter((d) => d.id !== "agenda_items")))
+      .catch(() => {});
     api.getTaxonomy().then((t) => setMacroCategories(t.macro_categories)).catch(() => {});
   }, []);
+
+  // Enforce strict mode rules:
+  // - Metric transforms apply ONLY to 'similarity'
+  // - Sub-class granularity applies ONLY to 'zero_shot'
+  useEffect(() => {
+    if (dataSource !== "similarity" && metric !== "cosine") {
+      setMetric("cosine");
+    }
+    if (dataSource !== "zero_shot" && granularity !== "macro") {
+      setGranularity("macro");
+    }
+  }, [dataSource, metric, granularity]);
 
   const loadMyFilters = useCallback(async () => {
     const res = await api.listMyFilters();
@@ -259,8 +274,14 @@ export const ComparatorPage: React.FC = () => {
   const buildFilterParams = (limit: number) => {
     const effFrom = clampCorpusDate(searchDateFrom);
     const effTo = clampCorpusDate(searchDateTo);
+    const effDocTypes =
+      searchDocTypes.length > 0
+        ? searchDocTypes.filter((d) => d !== "agenda_items")
+        : docTypes.length > 0
+        ? docTypes.map((d) => d.id)
+        : undefined;
     return {
-      doc_types: searchDocTypes.length > 0 ? searchDocTypes : undefined,
+      doc_types: effDocTypes && effDocTypes.length > 0 ? effDocTypes : undefined,
       date_from: effFrom || undefined,
       date_to: effTo || undefined,
       speaker: searchSpeaker || undefined,
@@ -2010,7 +2031,12 @@ S${t.slice_num}`;
                 </label>
                 <select
                   value={dataSource}
-                  onChange={(e) => setDataSource(e.target.value as DataSourceMode)}
+                  onChange={(e) => {
+                    const next = e.target.value as DataSourceMode;
+                    setDataSource(next);
+                    if (next !== "similarity") setMetric("cosine");
+                    if (next !== "zero_shot") setGranularity("macro");
+                  }}
                   className="input-field py-1.5 text-xs font-mono"
                 >
                   <option value="similarity">Prototype Similarity Matrix</option>
@@ -2022,20 +2048,26 @@ S${t.slice_num}`;
                 <label className="block text-[10px] font-mono uppercase text-muted mb-1">
                   Metric Transform
                 </label>
-                <div className="flex border border-border rounded-sm overflow-hidden bg-surface">
-                  {(["cosine", "softmax", "log"] as MetricTransform[]).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMetric(m)}
-                      className={`flex-1 py-1.5 text-xs font-mono capitalize ${
-                        metric === m ? "bg-ink text-white" : "text-zinc-600 hover:bg-zinc-100"
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
+                {dataSource === "similarity" ? (
+                  <div className="flex border border-border rounded-sm overflow-hidden bg-surface">
+                    {(["cosine", "softmax", "log"] as MetricTransform[]).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setMetric(m)}
+                        className={`flex-1 py-1.5 text-xs font-mono capitalize ${
+                          metric === m ? "bg-ink text-white" : "text-zinc-600 hover:bg-zinc-100"
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="input-field py-1.5 text-xs font-mono text-muted bg-canvas cursor-not-allowed">
+                    Raw Probability (0–1)
+                  </div>
+                )}
               </div>
 
               <div>
@@ -2068,10 +2100,15 @@ S${t.slice_num}`;
 
               <div>
                 <label className="block text-[10px] font-mono uppercase text-muted mb-1">
-                  Radar Axes
+                  Taxonomy Level
                 </label>
                 <select
-                  value={granularity === "macro" ? "macro" : `sub:${macroCategory}`}
+                  value={
+                    dataSource === "zero_shot" && granularity === "subclass"
+                      ? `sub:${macroCategory}`
+                      : "macro"
+                  }
+                  disabled={dataSource !== "zero_shot"}
                   onChange={(e) => {
                     const val = e.target.value;
                     if (val === "macro") setGranularity("macro");
@@ -2080,88 +2117,43 @@ S${t.slice_num}`;
                       setMacroCategory(val.replace("sub:", ""));
                     }
                   }}
-                  className="input-field py-1.5 text-xs font-mono"
+                  className="input-field py-1.5 text-xs font-mono disabled:opacity-70 disabled:cursor-not-allowed"
                 >
                   <option value="macro">13 Macro-Categories</option>
-                  <optgroup label="Sub-Class Drill-Down">
-                    {macroCategories
-                      .filter((c) => c.has_subclasses)
-                      .map((c) => (
-                        <option key={c.id} value={`sub:${c.id}`}>
-                          ↳ {c.label}
-                        </option>
-                      ))}
-                  </optgroup>
+                  {dataSource === "zero_shot" && (
+                    <optgroup label="Sub-Class Drill-Down">
+                      {macroCategories
+                        .filter((c) => c.has_subclasses)
+                        .map((c) => (
+                          <option key={c.id} value={`sub:${c.id}`}>
+                            ↳ {c.label}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
                 </select>
               </div>
             </div>
 
-            {/* Temporal Partitions (ONLY available when 1 meeting is selected, Req 9) + Synchronized Chronological Radar Scrubber */}
-            {(distinctMeetingCount === 1 || resolvedTimeSeries.ticks.length > 1) && (
+            {/* Temporal Partitions (ONLY available when 1 meeting is selected) */}
+            {distinctMeetingCount === 1 && (
               <div className="pt-3 border-t border-border flex flex-wrap items-end gap-5">
-                {distinctMeetingCount === 1 && (
-                  <div className="w-44">
-                    <label className="block text-[10px] font-mono uppercase text-muted mb-1">
-                      Temporal Partitions (S)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={50}
-                      value={nPartitions}
-                      onChange={(e) => {
-                        const v = Math.max(1, Math.min(50, Number(e.target.value) || 1));
-                        setNPartitions(v);
-                      }}
-                      className="input-field py-1.5 text-xs font-mono text-center"
-                    />
-                  </div>
-                )}
-
-                {resolvedTimeSeries.ticks.length > 1 && (
-                  <div className="flex-1 min-w-[260px]">
-                    <div className="flex items-center justify-between text-[10px] font-mono uppercase text-muted mb-1">
-                      <span>Radar Chronological Point</span>
-                      <span className="font-semibold text-ink">
-                        {activeRadarTick
-                          ? `${activeRadarTick.full_label} (${safeRadarTickIdx + 1} / ${resolvedTimeSeries.ticks.length})`
-                          : `Point ${safeRadarTickIdx + 1}`}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={safeRadarTickIdx <= 0}
-                        onClick={() => setRadarTickIdx((idx) => Math.max(0, idx - 1))}
-                        title="Previous chronological point"
-                        className="btn-secondary py-1 px-2"
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                      </button>
-                      <input
-                        type="range"
-                        min={0}
-                        max={resolvedTimeSeries.ticks.length - 1}
-                        value={safeRadarTickIdx}
-                        onChange={(e) => setRadarTickIdx(Number(e.target.value))}
-                        className="flex-1 accent-ink"
-                      />
-                      <button
-                        type="button"
-                        disabled={safeRadarTickIdx >= resolvedTimeSeries.ticks.length - 1}
-                        onClick={() =>
-                          setRadarTickIdx((idx) =>
-                            Math.min(resolvedTimeSeries.ticks.length - 1, idx + 1)
-                          )
-                        }
-                        title="Next chronological point"
-                        className="btn-secondary py-1 px-2"
-                      >
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                )}
+                <div className="w-44">
+                  <label className="block text-[10px] font-mono uppercase text-muted mb-1">
+                    Temporal Partitions (S)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={nPartitions}
+                    onChange={(e) => {
+                      const v = Math.max(1, Math.min(50, Number(e.target.value) || 1));
+                      setNPartitions(v);
+                    }}
+                    className="input-field py-1.5 text-xs font-mono text-center"
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -2172,91 +2164,19 @@ S${t.slice_num}`;
             </div>
           )}
 
-          {/* Synchronized Interactive Radar Chart with Multi-Select Document Selector (Default: 1 Document) */}
-          <div className="panel p-4 relative space-y-3">
-            {basket.length === 0 ? (
-              <div className="h-[420px] flex flex-col items-center justify-center text-center p-6">
-                <p className="text-sm font-medium text-ink">No documents in comparison basket</p>
-                <p className="mt-1 text-xs text-muted max-w-sm">
-                  Add documents from the left panel to plot their standardized macroeconomic radar
-                  and chronological slice trajectories.
-                </p>
-              </div>
-            ) : loading && !comparison ? (
-              <div className="h-[420px] flex items-center justify-center text-xs font-mono text-muted">
-                Computing chronological N-partition comparison...
-              </div>
-            ) : comparison && comparison.categories.length > 0 && availableRadarSeries.length > 0 ? (
-              <div className="space-y-3">
-                {/* Radar Document Selector */}
-                <div className="border border-border rounded-sm bg-canvas/70 p-3 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-mono uppercase font-semibold text-ink">
-                      Radar Plot Documents ({selectedRadarDocIds.length} / {availableRadarSeries.length} selected)
-                    </span>
-                    <div className="flex items-center gap-2 text-[11px] font-mono">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedRadarDocIds(
-                            availableRadarSeries.length > 0
-                              ? [availableRadarSeries[0].document_id]
-                              : []
-                          )
-                        }
-                        className="underline text-muted hover:text-ink"
-                      >
-                        1st Document Only
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedRadarDocIds(availableRadarSeries.map((s) => s.document_id))
-                        }
-                        className="underline text-muted hover:text-ink"
-                      >
-                        Select All ({availableRadarSeries.length})
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
-                    {availableRadarSeries.map((s, idx) => {
-                      const active = selectedRadarDocIds.includes(s.document_id);
-                      const color = DOCUMENT_COLORS[idx % DOCUMENT_COLORS.length];
-                      const lbl =
-                        s.doc_type === "tree_leaf"
-                          ? s.meeting_date
-                          : `${s.meeting_date} · ${s.doc_type_label || s.doc_type}`;
-                      return (
-                        <button
-                          key={s.document_id}
-                          type="button"
-                          onClick={() => toggleRadarDocSelection(s.document_id)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono rounded-sm border transition-colors ${
-                            active
-                              ? "bg-ink text-white border-ink shadow-sm"
-                              : "bg-surface text-muted border-border hover:border-ink hover:text-ink"
-                          }`}
-                        >
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: color }}
-                          />
-                          <span>{lbl}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <EChartBox option={radarSummary.option} className="w-full h-[460px]" />
-              </div>
-            ) : (
-              <div className="h-[420px] flex items-center justify-center text-xs font-mono text-muted">
-                Selected data source ({dataSource}) has no precomputed vectors for these documents.
-              </div>
-            )}
-          </div>
+          {basket.length === 0 ? (
+            <div className="panel p-8 text-center">
+              <p className="text-sm font-medium text-ink">No documents in comparison basket</p>
+              <p className="mt-1 text-xs text-muted max-w-sm mx-auto">
+                Add documents from the left panel to plot chronological topic trajectories and
+                standardized category scores.
+              </p>
+            </div>
+          ) : loading && !comparison ? (
+            <div className="panel p-8 text-center text-xs font-mono text-muted">
+              Computing chronological N-partition comparison...
+            </div>
+          ) : null}
 
           {/* User-Defined Time-Series Builder, Global Normalization/Score Controls & Chart */}
           {activeTsComparison &&

@@ -175,6 +175,66 @@ export interface SpeakerSuggestion {
   n_turns: number;
 }
 
+export interface ParticipantItem {
+  participant_id: number;
+  name_raw: string;
+  board_member_name: string;
+  name_norm: string;
+  gender: string;
+  role: string;
+  role_category: string;
+  affiliation: string;
+  institution: string;
+  source: string;
+  n_turns: number;
+  speaker_ids: string;
+  roster_match: boolean;
+  match_score: number;
+}
+
+export interface MembersDirectoryResponse {
+  total: number;
+  items: ParticipantItem[];
+  role_categories: Record<string, number>;
+  genders: Record<string, number>;
+}
+
+export interface MembersGraphNode {
+  id: string;
+  kind: "participant" | "meeting";
+  label: string;
+  role_category?: string;
+  gender?: string;
+  role?: string;
+  affiliation?: string;
+  total_turns: number;
+  meetings_count?: number;
+  meeting_date?: string;
+  year?: number;
+  participants_count?: number;
+}
+
+export interface MembersGraphEdge {
+  source: string;
+  target: string;
+  n_turns: number;
+  edge_source: string;
+}
+
+export interface MembersGraphResponse {
+  nodes: MembersGraphNode[];
+  edges: MembersGraphEdge[];
+  stats: {
+    total_participants: number;
+    total_meetings: number;
+    total_edges: number;
+    returned_edges: number;
+    truncated: boolean;
+    year_from: number;
+    year_to: number;
+  };
+}
+
 export interface DocTypeOption {
   id: string;
   label: string;
@@ -470,7 +530,8 @@ export type FixRequestKind =
   | "feedback_similarity"
   | "fix_zero_shot"
   | "fix_relevance"
-  | "fix_agenda_item";
+  | "fix_agenda_item"
+  | "fix_participant";
 
 export interface FixRequestItem {
   id: number;

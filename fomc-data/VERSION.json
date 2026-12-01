@@ -10,8 +10,8 @@
     2020
   ],
   "total_indexed_chunks": 2318062,
-  "total_files": 3522,
-  "total_bytes": 609707935,
-  "total_human_size": "581.46 MB",
+  "total_files": 1807,
+  "total_bytes": 305124075,
+  "total_human_size": "290.99 MB",
   "notes": "Add FOMC agenda item numbers (sec_n) to transcript interventions via transcript_items."
 }

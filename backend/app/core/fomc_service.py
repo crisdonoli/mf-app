@@ -315,11 +315,210 @@ def get_document_chunks(
     }
 
 
+def list_participants(settings: Settings | None = None) -> dict[str, Any]:
+    """Return the full FOMC participants directory from ``participants.parquet``."""
+    import pyarrow.parquet as pq
+
+    cfg = settings or get_settings()
+    candidates = [
+        cfg.fomc_data_dir / "participants.parquet",
+        cfg.resolve_participants_dir().parent / "participants.parquet",
+    ]
+    part_file = next((p for p in candidates if p.is_file()), None)
+    if part_file is None:
+        return {
+            "total": 0,
+            "items": [],
+            "role_categories": {},
+            "genders": {},
+        }
+
+    tbl = pq.read_table(part_file)
+    rows = tbl.to_pylist()
+    items: list[dict[str, Any]] = []
+    role_counts: dict[str, int] = {}
+    gender_counts: dict[str, int] = {}
+
+    for r in rows:
+        role_cat = str(r.get("role_category") or "unknown").strip() or "unknown"
+        gender = str(r.get("gender") or "").strip() or "Unknown"
+        role_counts[role_cat] = role_counts.get(role_cat, 0) + 1
+        gender_counts[gender] = gender_counts.get(gender, 0) + 1
+
+        items.append(
+            {
+                "participant_id": int(r.get("participant_id") or 0),
+                "name_raw": str(r.get("name_raw") or "").strip(),
+                "board_member_name": str(r.get("board_member_name") or "").strip(),
+                "name_norm": str(r.get("name_norm") or "").strip(),
+                "gender": str(r.get("gender") or "").strip(),
+                "role": str(r.get("role") or "").strip(),
+                "role_category": role_cat,
+                "affiliation": str(r.get("affiliation") or "").strip(),
+                "institution": str(r.get("institution") or "").strip(),
+                "source": str(r.get("source") or "").strip(),
+                "n_turns": int(r.get("n_turns") or 0),
+                "speaker_ids": str(r.get("speaker_ids") or "").strip(),
+                "roster_match": bool(r.get("roster_match") or False),
+                "match_score": float(r.get("match_score") or 0.0),
+            }
+        )
+
+    items.sort(key=lambda x: (-x["n_turns"], x["name_raw"].lower()))
+    return {
+        "total": len(items),
+        "items": items,
+        "role_categories": role_counts,
+        "genders": gender_counts,
+    }
+
+
+def get_members_graph(
+    *,
+    year_from: int = 2015,
+    year_to: int = 2020,
+    role_category: str | None = None,
+    only_speakers: bool = False,
+    participant_query: str | None = None,
+    max_edges: int = 1500,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    """Build a bipartite Participant <-> Meeting (Transcript) network from ``participants/year=*``."""
+    import pyarrow.parquet as pq
+
+    cfg = settings or get_settings()
+    part_dir = cfg.resolve_participants_dir()
+    y0, y1 = min(year_from, year_to), max(year_from, year_to)
+    q = (participant_query or "").strip().lower()
+    rc_filter = (role_category or "").strip().lower()
+    if rc_filter in ("", "all"):
+        rc_filter = ""
+
+    raw_edges: list[dict[str, Any]] = []
+    part_meta: dict[str, dict[str, Any]] = {}
+    meeting_meta: dict[str, dict[str, Any]] = {}
+
+    if part_dir.is_dir():
+        for yr in range(y0, y1 + 1):
+            pfile = part_dir / f"year={yr}" / "part-000.parquet"
+            if not pfile.is_file():
+                continue
+            tbl = pq.read_table(
+                pfile,
+                columns=[
+                    "meeting_date",
+                    "year",
+                    "name_raw",
+                    "name_norm",
+                    "gender",
+                    "role",
+                    "role_category",
+                    "affiliation",
+                    "source",
+                    "n_turns",
+                    "speaker_ids",
+                ],
+            )
+            for r in tbl.to_pylist():
+                name = str(r.get("name_raw") or "").strip()
+                md = str(r.get("meeting_date") or "").strip()
+                if not name or not md:
+                    continue
+                turns = int(r.get("n_turns") or 0)
+                if only_speakers and turns <= 0:
+                    continue
+                rc = str(r.get("role_category") or "unknown").strip() or "unknown"
+                if rc_filter and rc.lower() != rc_filter:
+                    continue
+                if q:
+                    hay = f"{name} {r.get('name_norm') or ''} {r.get('speaker_ids') or ''} {r.get('role') or ''}".lower()
+                    if q not in hay:
+                        continue
+
+                pid = f"p::{name}"
+                mid = f"m::{md}"
+                raw_edges.append(
+                    {
+                        "source": pid,
+                        "target": mid,
+                        "n_turns": turns,
+                        "edge_source": str(r.get("source") or ""),
+                    }
+                )
+                if pid not in part_meta:
+                    part_meta[pid] = {
+                        "id": pid,
+                        "kind": "participant",
+                        "label": name,
+                        "role_category": rc,
+                        "gender": str(r.get("gender") or "").strip(),
+                        "role": str(r.get("role") or "").strip(),
+                        "affiliation": str(r.get("affiliation") or "").strip(),
+                        "total_turns": 0,
+                        "meetings_count": 0,
+                    }
+                part_meta[pid]["total_turns"] += turns
+                part_meta[pid]["meetings_count"] += 1
+
+                if mid not in meeting_meta:
+                    meeting_meta[mid] = {
+                        "id": mid,
+                        "kind": "meeting",
+                        "label": md,
+                        "meeting_date": md,
+                        "year": int(r.get("year") or yr),
+                        "participants_count": 0,
+                        "total_turns": 0,
+                    }
+                meeting_meta[mid]["participants_count"] += 1
+                meeting_meta[mid]["total_turns"] += turns
+
+    # Deduplicate (pid, mid) if any, keeping max turns
+    dedup: dict[tuple[str, str], dict[str, Any]] = {}
+    for e in raw_edges:
+        k = (e["source"], e["target"])
+        prev = dedup.get(k)
+        if prev is None or e["n_turns"] > prev["n_turns"]:
+            dedup[k] = e
+    all_edges = list(dedup.values())
+    all_edges.sort(key=lambda x: (-x["n_turns"], x["target"], x["source"]))
+
+    total_edges = len(all_edges)
+    truncated = total_edges > max_edges
+    edges = all_edges[:max_edges]
+
+    used_pids = {e["source"] for e in edges}
+    used_mids = {e["target"] for e in edges}
+    nodes = [part_meta[pid] for pid in sorted(used_pids)] + [
+        meeting_meta[mid] for mid in sorted(used_mids)
+    ]
+
+    return {
+        "nodes": nodes,
+        "edges": edges,
+        "stats": {
+            "total_participants": len(used_pids),
+            "total_meetings": len(used_mids),
+            "total_edges": total_edges,
+            "returned_edges": len(edges),
+            "truncated": truncated,
+            "year_from": y0,
+            "year_to": y1,
+        },
+    }
+
+
 def _load_meeting_agenda_items(
     eng: FOMCQueryEngine,
     meeting_date: str,
+    required_sec_nums: set[int] | None = None,
 ) -> list[dict[str, Any]]:
-    """Return agenda items for ``meeting_date`` (searching ±1..2 days for 2-day meetings)."""
+    """Return agenda items for ``meeting_date`` (searching ±1..2 days for 2-day meetings).
+
+    If ``required_sec_nums`` is provided (e.g., from a transcript's assigned ``Item N`` labels)
+    and an exact-date agenda only partially covers them (e.g., 2003-09-15 vs 2003-09-16),
+    prefer the candidate agenda with the highest coverage of ``required_sec_nums``.
+    """
     from datetime import date as _date, timedelta as _timedelta
 
     candidates = [meeting_date]
@@ -330,7 +529,8 @@ def _load_meeting_agenda_items(
     except ValueError:
         pass
 
-    for cand_date in candidates:
+    parsed_candidates: list[tuple[int, int, list[dict[str, Any]]]] = []
+    for idx, cand_date in enumerate(candidates):
         rows, _ = eng.get_document_chunks("agenda_items", cand_date, limit=500, offset=0)
         if not rows:
             continue
@@ -356,7 +556,7 @@ def _load_meeting_agenda_items(
                 order.append(sec_n)
             grouped[sec_n].append(txt)
         if order:
-            return [
+            items = [
                 {
                     "sec_n": sec_n,
                     "label": f"Item {sec_n}",
@@ -365,6 +565,17 @@ def _load_meeting_agenda_items(
                 }
                 for sec_n in order
             ]
+            if not required_sec_nums:
+                return items
+            sec_set = set(order)
+            coverage = len(required_sec_nums & sec_set)
+            if coverage == len(required_sec_nums):
+                return items
+            parsed_candidates.append((coverage, -idx, items))
+
+    if parsed_candidates:
+        parsed_candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        return parsed_candidates[0][2]
     return []
 
 
@@ -400,7 +611,18 @@ def get_meeting_bundle(
         )
         speakers = sorted({c["speaker"] for c in chunks if c.get("speaker")})
 
-    agenda_items = _load_meeting_agenda_items(eng, meeting_date)
+    required_sec_nums: set[int] = set()
+    if active_type == "transcripts":
+        for c in chunks:
+            sec_s = str(c.get("section") or "").strip()
+            if sec_s.startswith("Item "):
+                tail = sec_s.split(" ", 1)[1]
+                if tail.isdigit():
+                    required_sec_nums.add(int(tail))
+
+    agenda_items = _load_meeting_agenda_items(
+        eng, meeting_date, required_sec_nums=required_sec_nums or None
+    )
 
     return {
         "meeting_date": meeting_date,

@@ -13,6 +13,7 @@ import { ComparatorPage } from "./pages/ComparatorPage";
 import { DbVersionsPage } from "./pages/DbVersionsPage";
 import { ExplorerPage } from "./pages/ExplorerPage";
 import { LandingPage } from "./pages/LandingPage";
+import { MembersPage } from "./pages/MembersPage";
 import { PortfolioPage } from "./pages/PortfolioPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { TeamPage } from "./pages/TeamPage";
@@ -63,6 +64,14 @@ export const App: React.FC = () => {
                   element={
                     <ProtectedRoute>
                       <ComparatorPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/members"
+                  element={
+                    <ProtectedRoute>
+                      <MembersPage />
                     </ProtectedRoute>
                   }
                 />

@@ -102,6 +102,7 @@ class FixRequestCreate(BaseModel):
         "fix_zero_shot",
         "fix_relevance",
         "fix_agenda_item",
+        "fix_participant",
     ]
     doc_type: str = Field(default="", max_length=80)
     meeting_date: str = Field(default="", max_length=20)
