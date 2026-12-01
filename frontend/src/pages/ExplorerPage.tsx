@@ -57,7 +57,6 @@ import type {
   CustomFilter,
   DocTypeOption,
   DocumentChunk,
-  GranularityMode,
   MacroCategoryItem,
   MeetingBundleResponse,
   MetricTransform,
@@ -173,8 +172,6 @@ export const ExplorerPage: React.FC = () => {
   // Similarity matrix reactive controls (None / Topic / Slice; macro-only)
   const [simMetric, setSimMetric] = useState<MetricTransform>("cosine");
   const [simNorm, setSimNorm] = useState<NormalizationMode>("none");
-  const simGranularity: GranularityMode = "macro";
-  const simMacroDrill = "growth";
   const [simData, setSimData] = useState<SimilarityMatrixResponse | null>(null);
   const [loadingSim, setLoadingSim] = useState(false);
 
@@ -613,13 +610,12 @@ export const ExplorerPage: React.FC = () => {
       .getSimilarityMatrix(activeDocType, selectedMeeting, {
         metric: simMetric,
         normalization: simNorm,
-        granularity: simGranularity,
-        macro_category: simGranularity === "subclass" ? simMacroDrill : undefined,
+        granularity: "macro",
       })
       .then(setSimData)
       .catch(() => setSimData(null))
       .finally(() => setLoadingSim(false));
-  }, [selectedMeeting, activeDocType, simMetric, simNorm, simGranularity, simMacroDrill, dbVersionRevision]);
+  }, [selectedMeeting, activeDocType, simMetric, simNorm, dbVersionRevision]);
 
   // Fetch full text for selected Similarity Matrix chunks
   useEffect(() => {
