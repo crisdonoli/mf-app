@@ -20,6 +20,7 @@ import {
   History,
   Home,
   Info,
+  Layers,
   Lock,
   LogIn,
   Menu,
@@ -265,6 +266,10 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               <NavLink to="/" end className={navLinkClass} title="Home">
                 <Home className="w-3.5 h-3.5 lg:hidden" />
                 <span>Home</span>
+              </NavLink>
+              <NavLink to="/how-it-works" className={navLinkClass} title="How It Works">
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                <span>How It Works</span>
               </NavLink>
               <NavLink to="/team" className={navLinkClass} title="Team">
                 <Users className="w-3.5 h-3.5 shrink-0" />
@@ -544,6 +549,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             >
               <Home className="w-3.5 h-3.5" />
               <span>Home</span>
+            </NavLink>
+            <NavLink
+              to="/how-it-works"
+              onClick={() => setMobileMenuOpen(false)}
+              className={mobileNavLinkClass}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>How It Works</span>
             </NavLink>
             <NavLink
               to="/team"

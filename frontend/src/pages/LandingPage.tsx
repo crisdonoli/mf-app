@@ -196,6 +196,10 @@ export const LandingPage: React.FC = () => {
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               )}
+              <Link to="/how-it-works" className="btn-secondary px-5 py-2.5">
+                <Layers className="w-4 h-4 text-accent" />
+                How It Works
+              </Link>
             </div>
           </div>
 
@@ -447,7 +451,7 @@ export const LandingPage: React.FC = () => {
 
       {/* Methodology Architecture */}
       <section className="space-y-4">
-        <div className="flex items-end justify-between border-b border-border pb-3">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
           <div>
             <span className="text-xs font-mono uppercase tracking-wider text-accent-dark font-semibold">
               Methodology
@@ -456,6 +460,10 @@ export const LandingPage: React.FC = () => {
               Four-Stage Analytical Pipeline
             </h2>
           </div>
+          <Link to="/how-it-works" className="btn-secondary py-1.5 px-3 text-xs">
+            <span>Full Pipeline Guide</span>
+            <ArrowRight className="w-3.5 h-3.5 text-accent" />
+          </Link>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

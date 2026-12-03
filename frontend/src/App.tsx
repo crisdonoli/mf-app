@@ -12,6 +12,7 @@ import { CommunityPage } from "./pages/CommunityPage";
 import { ComparatorPage } from "./pages/ComparatorPage";
 import { DbVersionsPage } from "./pages/DbVersionsPage";
 import { ExplorerPage } from "./pages/ExplorerPage";
+import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { LandingPage } from "./pages/LandingPage";
 import { MembersPage } from "./pages/MembersPage";
 import { PortfolioPage } from "./pages/PortfolioPage";
@@ -48,6 +49,7 @@ export const App: React.FC = () => {
             <AppShell>
               <Routes>
                 <Route path="/" element={<LandingPage />} />
+                <Route path="/how-it-works" element={<HowItWorksPage />} />
                 <Route path="/team" element={<TeamPage />} />
                 <Route path="/db-versions" element={<DbVersionsPage />} />
                 <Route path="/login" element={<AuthPage />} />
