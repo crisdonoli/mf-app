@@ -117,13 +117,13 @@ fi
 # 1. Rebuild inverted text index
 if [[ "${DO_INDEX}" -eq 1 ]]; then
   echo "[rebuild] [1/4] Building inverted text_index..."
-  docker exec "${BACKEND_CONTAINER}" rm -rf /tmp/text_index
+  docker exec -u 0 "${BACKEND_CONTAINER}" rm -rf /tmp/text_index /tmp/build_text_index.py || true
   docker cp "${APP_ROOT}/scripts/build_text_index.py" "${BACKEND_CONTAINER}:/tmp/build_text_index.py"
   docker exec "${BACKEND_CONTAINER}" python /tmp/build_text_index.py \
     --data-dir /fomc-data --output-dir /tmp/text_index --overwrite
   rm -rf "${DATA_HOST_DIR}/text_index"
   docker cp "${BACKEND_CONTAINER}:/tmp/text_index" "${DATA_HOST_DIR}/text_index"
-  docker exec "${BACKEND_CONTAINER}" rm -rf /tmp/text_index /tmp/build_text_index.py
+  docker exec -u 0 "${BACKEND_CONTAINER}" rm -rf /tmp/text_index /tmp/build_text_index.py || true
   echo "[rebuild] text_index updated -> ${DATA_HOST_DIR}/text_index"
 else
   echo "[rebuild] [1/4] Skipping text_index (--skip-index)"
@@ -132,13 +132,13 @@ fi
 # 2. Rebuild matrix disk cache
 if [[ "${DO_MATRIX}" -eq 1 ]]; then
   echo "[rebuild] [2/4] Building matrix_cache..."
-  docker exec "${BACKEND_CONTAINER}" rm -rf /tmp/matrix_cache
+  docker exec -u 0 "${BACKEND_CONTAINER}" rm -rf /tmp/matrix_cache /tmp/build_matrix_cache.py || true
   docker cp "${APP_ROOT}/scripts/build_matrix_cache.py" "${BACKEND_CONTAINER}:/tmp/build_matrix_cache.py"
   docker exec "${BACKEND_CONTAINER}" python /tmp/build_matrix_cache.py \
     --data-dir /fomc-data --output-dir /tmp/matrix_cache --overwrite
   rm -rf "${DATA_HOST_DIR}/matrix_cache"
   docker cp "${BACKEND_CONTAINER}:/tmp/matrix_cache" "${DATA_HOST_DIR}/matrix_cache"
-  docker exec "${BACKEND_CONTAINER}" rm -rf /tmp/matrix_cache /tmp/build_matrix_cache.py
+  docker exec -u 0 "${BACKEND_CONTAINER}" rm -rf /tmp/matrix_cache /tmp/build_matrix_cache.py || true
   echo "[rebuild] matrix_cache updated -> ${DATA_HOST_DIR}/matrix_cache"
 else
   echo "[rebuild] [2/4] Skipping matrix_cache (--skip-matrix)"
