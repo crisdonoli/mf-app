@@ -241,6 +241,13 @@ export interface DocTypeOption {
   chunk_count?: number;
 }
 
+export interface AuditTestSummary {
+  test: string;
+  status: string;
+  summary: string;
+  duration?: string;
+}
+
 export interface DbVersionInfo {
   version: string;
   tag: string;
@@ -249,6 +256,8 @@ export interface DbVersionInfo {
   total_indexed_chunks?: number;
   total_human_size?: string;
   notes?: string;
+  audit_report?: string;
+  audit_summary?: AuditTestSummary[];
   path?: string;
   active?: boolean;
 }

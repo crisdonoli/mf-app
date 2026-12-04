@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useWorkspace } from "../context/WorkspaceContext";
+import type { AuditTestSummary } from "../types/api";
 
 interface ReleaseDetail {
   headline: string;
@@ -22,9 +23,29 @@ interface ReleaseDetail {
 }
 
 const RELEASE_CATALOG: Record<string, ReleaseDetail> = {
+  "1.5.0": {
+    headline: "2003–2008 HTML Beige Books & Participant Disambiguation",
+    badge: "Latest",
+    highlights: [
+      {
+        title: "2003–2008 HTML Beige Books Recovery (+37 Documents)",
+        description:
+          "Fixed HTML Beige Book URL discovery in download.py and ingested all 37 missing 2003–2008 FullReport HTML Beige Books into text_metadata (297/297 Beige Books with 100% coverage).",
+      },
+      {
+        title: "Curated Participant Disambiguation (participants_patch.json)",
+        description:
+          "Resolved all speaker_id collisions and duplicate board_member_name matches (Elizabeth C. Klee, Susan M. Phillips, Stephanie R. Aaronson, Gary H. Stern, Manuel/Jennifer/Karen Johnson, Preston/Antoine Martin, Michelle/Christopher Smith) via a reproducible patch applied automatically on rebuild.",
+      },
+      {
+        title: "Automated Database Audit Report Bundling",
+        description:
+          "Every database release now automatically bundles audit_report.md and embeds structured T01–T06 audit results inside VERSION.json and manifest.json.",
+      },
+    ],
+  },
   "1.4.0": {
     headline: "Agenda-Linked Transcripts & Interactive Label Auditing",
-    badge: "Latest",
     highlights: [
       {
         title: "Agenda Item Numbers on Transcript Interventions (Item N)",
@@ -75,6 +96,62 @@ const RELEASE_CATALOG: Record<string, ReleaseDetail> = {
   },
 };
 
+function splitNotesAndAudit(
+  rawNotes?: string,
+  structuredAudit?: AuditTestSummary[]
+): { cleanNotes: string; auditRows: AuditTestSummary[] } {
+  const notes = rawNotes || "";
+  if (structuredAudit && structuredAudit.length > 0) {
+    const idx = notes.indexOf("\n\nAudit Report");
+    return {
+      cleanNotes: (idx >= 0 ? notes.slice(0, idx) : notes).trim(),
+      auditRows: structuredAudit,
+    };
+  }
+  const idx = notes.indexOf("Audit Report");
+  if (idx < 0) {
+    return { cleanNotes: notes.trim(), auditRows: [] };
+  }
+  const cleanNotes = notes.slice(0, idx).trim();
+  const tableLines = notes
+    .slice(idx)
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("|"));
+
+  const auditRows: AuditTestSummary[] = [];
+  for (const line of tableLines) {
+    const cells = line
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((c) => c.trim());
+    if (cells.length < 3) continue;
+    if (cells[0].toLowerCase() === "test" || /^[-:\s]+$/.test(cells[0])) continue;
+    auditRows.push({
+      test: cells[0].replace(/\[([^\]]+)\]\([^)]+\)/g, "$1"),
+      status: cells[1],
+      summary: cells[2],
+      duration: cells[3] || "",
+    });
+  }
+  return { cleanNotes, auditRows };
+}
+
+function statusPillClasses(status: string): string {
+  const upper = status.toUpperCase();
+  if (upper.includes("PASS")) {
+    return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30";
+  }
+  if (upper.includes("WARN")) {
+    return "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30";
+  }
+  if (upper.includes("FAIL") || upper.includes("ERROR")) {
+    return "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30";
+  }
+  return "bg-canvas text-muted border-border";
+}
+
 export const DbVersionsPage: React.FC = () => {
   const { activeDbVersion, availableDbVersions, switchingDbVersion, switchDbVersion } =
     useWorkspace();
@@ -117,6 +194,7 @@ export const DbVersionsPage: React.FC = () => {
         {availableDbVersions.map((ver) => {
           const isActive = activeDbVersion?.version === ver.version;
           const detail = RELEASE_CATALOG[ver.version];
+          const { cleanNotes, auditRows } = splitNotesAndAudit(ver.notes, ver.audit_summary);
           const formattedDate = ver.generated_at
             ? ver.generated_at.slice(0, 10)
             : "—";
@@ -149,8 +227,8 @@ export const DbVersionsPage: React.FC = () => {
                   <h2 className="text-base font-semibold text-ink">
                     {detail?.headline || `FOMC Database Release ${ver.tag}`}
                   </h2>
-                  {ver.notes && (
-                    <p className="text-xs text-muted leading-relaxed max-w-3xl">{ver.notes}</p>
+                  {cleanNotes && (
+                    <p className="text-xs text-muted leading-relaxed max-w-3xl">{cleanNotes}</p>
                   )}
                 </div>
 
@@ -231,6 +309,49 @@ export const DbVersionsPage: React.FC = () => {
                         <p className="text-xs text-muted leading-relaxed">{h.description}</p>
                       </div>
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Audit Report Summary Table */}
+              {auditRows.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-[11px] font-mono uppercase tracking-wider text-muted">
+                      Database Audit Summary ({ver.audit_report || "audit_report.md"})
+                    </h3>
+                  </div>
+                  <div className="overflow-x-auto rounded-sm border border-border bg-canvas">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-border text-[10px] font-mono uppercase text-muted">
+                          <th className="py-2 px-3 font-medium">Test</th>
+                          <th className="py-2 px-3 font-medium whitespace-nowrap">Status</th>
+                          <th className="py-2 px-3 font-medium">Summary</th>
+                          <th className="py-2 px-3 font-medium text-right whitespace-nowrap">Time</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/60">
+                        {auditRows.map((row) => (
+                          <tr key={row.test} className="align-top">
+                            <td className="py-2 px-3 font-mono text-[11px] font-medium text-ink whitespace-nowrap">
+                              {row.test}
+                            </td>
+                            <td className="py-2 px-3 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center px-1.5 py-0.5 rounded-sm border text-[10px] font-mono font-semibold ${statusPillClasses(row.status)}`}
+                              >
+                                {row.status}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-muted leading-relaxed">{row.summary}</td>
+                            <td className="py-2 px-3 font-mono text-[11px] text-muted text-right whitespace-nowrap">
+                              {row.duration ? `${row.duration}s` : "—"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               )}

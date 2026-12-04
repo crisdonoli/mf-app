@@ -505,6 +505,8 @@ class Settings:
                         "total_indexed_chunks": int(raw.get("total_indexed_chunks") or 0),
                         "total_human_size": str(raw.get("total_human_size") or ""),
                         "notes": str(raw.get("notes") or ""),
+                        "audit_report": str(raw.get("audit_report") or ""),
+                        "audit_summary": raw.get("audit_summary") if isinstance(raw.get("audit_summary"), list) else [],
                         "path": str(path),
                     }
                 except Exception:
@@ -574,6 +576,8 @@ class Settings:
             total_chunks = 0
             human_size = ""
             notes = ""
+            audit_report = ""
+            audit_summary: list = []
             if vfile.is_file():
                 try:
                     raw = json.loads(vfile.read_text(encoding="utf-8"))
@@ -584,6 +588,9 @@ class Settings:
                     total_chunks = int(raw.get("total_indexed_chunks") or 0)
                     human_size = str(raw.get("total_human_size") or "")
                     notes = str(raw.get("notes") or "")
+                    audit_report = str(raw.get("audit_report") or "")
+                    if isinstance(raw.get("audit_summary"), list):
+                        audit_summary = raw["audit_summary"]
                 except Exception:
                     pass
             if not ver:
@@ -609,6 +616,8 @@ class Settings:
                 "total_indexed_chunks": total_chunks,
                 "total_human_size": human_size,
                 "notes": notes,
+                "audit_report": audit_report,
+                "audit_summary": audit_summary,
                 "path": str(db_dir.resolve()),
                 "active": False,
             }

@@ -13,7 +13,7 @@
   "total_files": 1815,
   "total_bytes": 306713814,
   "total_human_size": "292.51 MB",
-  "notes": "Add 2003-2008 HTML Beige Books (37 documents) and disambiguate FOMC participants via participants_patch.json.\n\nAudit Report (audit_report.md):\n| Test | Status | Summary | Duration (s) |\n| --- | --- | --- | --- |\n| [T01: Official Fed Historical Site vs Local data/raw](#t01-official-fed-historical-site-vs-local-dataraw) | ⚠️ WARN | 7,054/7,056 expected official documents present in data/raw (99.97%), 2 missing, 1 extra local files. | 6.58 |\n| [T02: Per-Meeting Document Linkage & Historical Renaming](#t02-per-meeting-document-linkage--historical-renaming) | ⚠️ WARN | 1,931 distinct meeting_date values in DB; 7,054/7,056 official docs found in processed DB (185 with ±1–2d two-day meeting date split, 54 with >2d release-date offset, 2 missing in DB). | 0.46 |\n| [T03: Processed Parquet Data Integrity](#t03-processed-parquet-data-integrity) | ⚠️ WARN | 6,442/6,443 non-agenda raw docs in text_metadata (553,401 chunks, 1 missing raw, 0 duplicate chunk_ids, 0 empty texts); 612/612 agendas in agenda_items. | 8.82 |\n| [T04: Meeting Participants & Speaker Key Groupings](#t04-meeting-participants--speaker-key-groupings) | ✅ PASS | 721 unique participants (20 matched to Board Members); 40 participants have merged speaker_ids; 0 rows share a duplicate board_member_name; 0 speaker_ids are shared across multiple participant_ids. | 0.15 |\n| [T05: Zero-Shot Topic Classification & Agenda Item Assignment](#t05-zero-shot-topic-classification--agenda-item-assignment) | ⚠️ WARN | Zero-shot macro: 8,566/8,692 docs (474,407 chunks); subclass: 5,322 docs (234,313 chunks, 6 doc_types with <50% eligible subclass coverage); transcript_items: 362/366 meetings assigned agenda items, 4 meetings (1,333 interventions) without agenda. | 2.31 |\n| [T06: Prototype Similarity Matrices Audit](#t06-prototype-similarity-matrices-audit) | ✅ PASS | Prototypes W_tax_centered.npy (13, 1024) (float32) (SHA match=True); 17 doc_types with similarities covering 6,777/6,825 documents in 1976–2020 (1,832,619 chunks); 0 integrity error(s). | 8.2 |",
+  "notes": "Add 2003-2008 HTML Beige Books (37 documents) and disambiguate FOMC participants via participants_patch.json.",
   "audit_report": "audit_report.md",
   "sections": {
     "text_metadata": {
@@ -71,5 +71,43 @@
       "bytes": 38193,
       "human_size": "37.30 KB"
     }
-  }
+  },
+  "audit_summary": [
+    {
+      "test": "T01: Official Fed Historical Site vs Local data/raw",
+      "status": "⚠️ WARN",
+      "summary": "7,054/7,056 expected official documents present in data/raw (99.97%), 2 missing, 1 extra local files.",
+      "duration": "6.58"
+    },
+    {
+      "test": "T02: Per-Meeting Document Linkage & Historical Renaming",
+      "status": "⚠️ WARN",
+      "summary": "1,931 distinct meeting_date values in DB; 7,054/7,056 official docs found in processed DB (185 with ±1–2d two-day meeting date split, 54 with >2d release-date offset, 2 missing in DB).",
+      "duration": "0.46"
+    },
+    {
+      "test": "T03: Processed Parquet Data Integrity",
+      "status": "⚠️ WARN",
+      "summary": "6,442/6,443 non-agenda raw docs in text_metadata (553,401 chunks, 1 missing raw, 0 duplicate chunk_ids, 0 empty texts); 612/612 agendas in agenda_items.",
+      "duration": "8.82"
+    },
+    {
+      "test": "T04: Meeting Participants & Speaker Key Groupings",
+      "status": "✅ PASS",
+      "summary": "721 unique participants (20 matched to Board Members); 40 participants have merged speaker_ids; 0 rows share a duplicate board_member_name; 0 speaker_ids are shared across multiple participant_ids.",
+      "duration": "0.15"
+    },
+    {
+      "test": "T05: Zero-Shot Topic Classification & Agenda Item Assignment",
+      "status": "⚠️ WARN",
+      "summary": "Zero-shot macro: 8,566/8,692 docs (474,407 chunks); subclass: 5,322 docs (234,313 chunks, 6 doc_types with <50% eligible subclass coverage); transcript_items: 362/366 meetings assigned agenda items, 4 meetings (1,333 interventions) without agenda.",
+      "duration": "2.31"
+    },
+    {
+      "test": "T06: Prototype Similarity Matrices Audit",
+      "status": "✅ PASS",
+      "summary": "Prototypes W_tax_centered.npy (13, 1024) (float32) (SHA match=True); 17 doc_types with similarities covering 6,777/6,825 documents in 1976–2020 (1,832,619 chunks); 0 integrity error(s).",
+      "duration": "8.2"
+    }
+  ]
 }
