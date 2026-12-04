@@ -1,24 +1,25 @@
 {
   "schema_version": 1,
   "db_name": "mining-fomc-app-db",
-  "version": "1.4.0",
-  "tag": "v1.4.0",
-  "fingerprint": "b644ce8cc1563e80",
-  "generated_at": "2026-12-01T13:36:25Z",
+  "version": "1.5.0",
+  "tag": "v1.5.0",
+  "fingerprint": "d4116e4adb83fb94",
+  "generated_at": "2026-12-03T23:51:47Z",
   "horizon_years": [
     1976,
     2020
   ],
-  "total_indexed_chunks": 2318062,
-  "total_files": 1807,
-  "total_bytes": 305124075,
-  "total_human_size": "290.99 MB",
-  "notes": "Add FOMC agenda item numbers (sec_n) to transcript interventions via transcript_items.",
+  "total_indexed_chunks": 2352074,
+  "total_files": 1815,
+  "total_bytes": 306713814,
+  "total_human_size": "292.51 MB",
+  "notes": "Add 2003-2008 HTML Beige Books (37 documents) and disambiguate FOMC participants via participants_patch.json.\n\nAudit Report (audit_report.md):\n| Test | Status | Summary | Duration (s) |\n| --- | --- | --- | --- |\n| [T01: Official Fed Historical Site vs Local data/raw](#t01-official-fed-historical-site-vs-local-dataraw) | ⚠️ WARN | 7,054/7,056 expected official documents present in data/raw (99.97%), 2 missing, 1 extra local files. | 6.58 |\n| [T02: Per-Meeting Document Linkage & Historical Renaming](#t02-per-meeting-document-linkage--historical-renaming) | ⚠️ WARN | 1,931 distinct meeting_date values in DB; 7,054/7,056 official docs found in processed DB (185 with ±1–2d two-day meeting date split, 54 with >2d release-date offset, 2 missing in DB). | 0.46 |\n| [T03: Processed Parquet Data Integrity](#t03-processed-parquet-data-integrity) | ⚠️ WARN | 6,442/6,443 non-agenda raw docs in text_metadata (553,401 chunks, 1 missing raw, 0 duplicate chunk_ids, 0 empty texts); 612/612 agendas in agenda_items. | 8.82 |\n| [T04: Meeting Participants & Speaker Key Groupings](#t04-meeting-participants--speaker-key-groupings) | ✅ PASS | 721 unique participants (20 matched to Board Members); 40 participants have merged speaker_ids; 0 rows share a duplicate board_member_name; 0 speaker_ids are shared across multiple participant_ids. | 0.15 |\n| [T05: Zero-Shot Topic Classification & Agenda Item Assignment](#t05-zero-shot-topic-classification--agenda-item-assignment) | ⚠️ WARN | Zero-shot macro: 8,566/8,692 docs (474,407 chunks); subclass: 5,322 docs (234,313 chunks, 6 doc_types with <50% eligible subclass coverage); transcript_items: 362/366 meetings assigned agenda items, 4 meetings (1,333 interventions) without agenda. | 2.31 |\n| [T06: Prototype Similarity Matrices Audit](#t06-prototype-similarity-matrices-audit) | ✅ PASS | Prototypes W_tax_centered.npy (13, 1024) (float32) (SHA match=True); 17 doc_types with similarities covering 6,777/6,825 documents in 1976–2020 (1,832,619 chunks); 0 integrity error(s). | 8.2 |",
+  "audit_report": "audit_report.md",
   "sections": {
     "text_metadata": {
-      "files": 428,
-      "bytes": 102282539,
-      "human_size": "97.54 MB"
+      "files": 433,
+      "bytes": 103459663,
+      "human_size": "98.67 MB"
     },
     "agenda_items": {
       "files": 45,
@@ -52,8 +53,8 @@
     },
     "participants.parquet": {
       "files": 1,
-      "bytes": 27740,
-      "human_size": "27.09 KB"
+      "bytes": 27707,
+      "human_size": "27.06 KB"
     },
     "participants": {
       "files": 45,
@@ -64,6 +65,11 @@
       "files": 1,
       "bytes": 2172,
       "human_size": "2.12 KB"
+    },
+    "audit_report.md": {
+      "files": 1,
+      "bytes": 38193,
+      "human_size": "37.30 KB"
     }
   }
 }
